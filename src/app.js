@@ -11,11 +11,15 @@ const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:3000")
     .map((origin) => origin.trim())
 
 app.use(cors({ origin: allowedOrigins }))
+app.use("/api/admin", express.json({ limit: "4kb" }))
 app.use(express.urlencoded({ extended: true, limit: "100mb" }))
 app.use(express.json({ limit: "100mb" }))
 
 // Using Routes Middleware
 
+app.use("/api", require("./routes/settings"))
+app.use("/api", require("./routes/blogs"))
+app.use("/api", require("./routes/teams"))
 app.use("/api", require("./routes/route"))
 
 app.use(notFound)

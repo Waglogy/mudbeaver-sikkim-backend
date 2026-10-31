@@ -1,0 +1,47 @@
+const router = require("express").Router()
+const settings = require("../models/settings")
+const internshipController = require("../controllers/internship")
+const { sameOrigin, requireAdmin } = require("../middleware/admin")
+
+const asyncRoute = (fn) => (req, res, next) =>
+    Promise.resolve(fn(req, res)).catch(next)
+
+// Public: is the internship application open?
+router.get(
+    "/settings/internship",
+    asyncRoute(async (req, res) => {
+        res.set("Cache-Control", "no-store").json({
+            open: await settings.isInternshipOpen(),
+        })
+    }),
+)
+
+// Admin: open or close internship applications
+router.put(
+    "/admin/settings/internship",
+    sameOrigin,
+    requireAdmin,
+    asyncRoute(async (req, res) => {
+        if (typeof req.body?.open !== "boolean")
+            return res.status(400).json({ message: "Choose open or closed." })
+        await settings.set("internship_open", req.body.open)
+        res.json({ open: req.body.open })
+    }),
+)
+
+// Admin: review internship applications (personal data, so admin only)
+router.get(
+    "/admin/internships",
+    sameOrigin,
+    requireAdmin,
+    internshipController.listApplications,
+)
+
+router.patch(
+    "/admin/internships/:id",
+    sameOrigin,
+    requireAdmin,
+    internshipController.updateApplicationStatus,
+)
+
+module.exports = router

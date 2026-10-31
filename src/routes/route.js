@@ -29,11 +29,11 @@ router.post("/services", servicesController.servicesPost)
 
 router.post(
     "/internship",
+    internshipController.ensureOpen,
     uploader.single("image"),
     internshipController.internshipData,
 )
 
-router.get("/internship-data", internshipController.getInternshipData)
 
 // 4. Requirements
 

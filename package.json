@@ -9,7 +9,11 @@
         "start": "node src/index.js",
         "db:up": "docker compose up -d",
         "db:down": "docker compose down",
-        "db:migrate": "node db/migrate.js"
+        "db:migrate": "node db/migrate.js",
+        "db:seed-teams": "node db/seed-teams.js",
+        "test:teams": "node --test test/teams.test.js",
+        "db:seed-blogs": "node db/seed-blogs.js",
+        "test:blogs": "node --test test/blogs.test.js"
     },
     "dependencies": {
         "cloudinary": "^1.41.3",
@@ -17,12 +21,13 @@
         "dotenv": "^16.4.5",
         "express": "^4.19.1",
         "multer": "1.4.5-lts.1",
-        "pg": "^8.13.0"
+        "pg": "^8.13.0",
+        "sharp": "^0.35.5"
     },
     "devDependencies": {
         "nodemon": "^3.1.0"
     },
     "engines": {
-        "node": ">=18"
+        "node": ">=20.9"
     }
 }

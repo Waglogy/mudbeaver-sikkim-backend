@@ -33,14 +33,42 @@ const create = async ({
     return rows[0]
 }
 
-const findAll = async () => {
+const STATUSES = ["new", "reviewed", "contacted"]
+
+// Admin list, newest first; optional text search and status filter
+const findAll = async ({ search = "", status = "" } = {}) => {
+    const where = []
+    const params = []
+    if (search) {
+        params.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`)
+        where.push(
+            `(name ILIKE $${params.length} OR email ILIKE $${params.length}
+              OR phone::text ILIKE $${params.length} OR institution ILIKE $${params.length}
+              OR city ILIKE $${params.length})`,
+        )
+    }
+    if (status) {
+        params.push(status)
+        where.push(`status = $${params.length}`)
+    }
     const { rows } = await pool.query(
         `SELECT id, name, date_of_birth, email, phone::text AS phone, address,
-                city, region, zip_code, institution, screenshot
+                city, region, zip_code, institution, screenshot, status, created_at
          FROM internships
-         ORDER BY id`,
+         ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+         ORDER BY created_at DESC, id DESC
+         LIMIT 500`,
+        params,
     )
     return rows
 }
 
-module.exports = { create, findAll }
+const updateStatus = async (id, status) => {
+    const { rows } = await pool.query(
+        "UPDATE internships SET status = $2 WHERE id = $1 RETURNING id, status",
+        [id, status],
+    )
+    return rows[0]
+}
+
+module.exports = { create, findAll, updateStatus, STATUSES }

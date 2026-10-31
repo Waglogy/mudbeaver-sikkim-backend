@@ -1,0 +1,130 @@
+[
+  {
+    "name": "Prajwal Tamang",
+    "role": "Founder & CEO",
+    "bio": "Diploma, B.Tech in Civil Engineering.\nEarth & Bamboo tech specialised, trained from Earth Institute & Bamboo Centre\nAuroville, Tamil Nadu.",
+    "source": "/img/teams/PRAJWAL_TAMANG.png",
+    "sort_order": 10,
+    "featured": true
+  },
+  {
+    "name": "Aasha Tamang",
+    "role": "President",
+    "bio": "Former Community facilitator under North East Rural Livelihood Project.\nBlock resource person under Sikkim Rural Livelihood Mission.",
+    "source": "/img/teams/AASHA_TAMANG.png",
+    "sort_order": 20,
+    "featured": false
+  },
+  {
+    "name": "Prakash Tamang",
+    "role": "Finance Manager/Permaculture Guru",
+    "bio": "Bachelor's in Commerce.\n20 years of administrative experience at finance section.",
+    "source": "/img/teams/PRAKASH_TAMANG.png",
+    "sort_order": 30,
+    "featured": false
+  },
+  {
+    "name": "Salina Rai",
+    "role": "Creative Head/Product Designer/HR",
+    "bio": "B.Tech in Civil Engineering.\nCertification on Graphic designing",
+    "source": "/img/teams/SALINA_RAI.png",
+    "sort_order": 40,
+    "featured": true
+  },
+  {
+    "name": "Lhakden Lepcha",
+    "role": "MD/Landscape Designer",
+    "bio": "Diploma, B.Tech in Civil Engineering.",
+    "source": "/img/teams/LHAKDEN_LEPCHA.png",
+    "sort_order": 50,
+    "featured": false
+  },
+  {
+    "name": "Bhoomika Chaudhari",
+    "role": "Architect",
+    "bio": "* Bachelor's in Architecture (A.O.A, Mumbai)\nSpecialises in Sustainable Architecture\nWorked as intern at Dus Studio, Auroville.",
+    "source": "/img/teams/BHOOMIKA_CHAUDHARI.png",
+    "sort_order": 60,
+    "featured": true
+  },
+  {
+    "name": "Pratap Tamang",
+    "role": "Project Manager",
+    "bio": "Sikkim Region\n15 years of experience in civil works. Specialised is Traditional/Vernacular\ncivil construction.",
+    "source": "/img/teams/PRATAP_TAMANG.png",
+    "sort_order": 70,
+    "featured": false
+  },
+  {
+    "name": "Indra Kumar Tamang",
+    "role": "Project Manager",
+    "bio": "West Bengal Region.\n15 years of experience in civil works.\nSpecialised in traditional/vernacular carpentry, bamboo works.",
+    "source": "/img/teams/INDRA_KUMAR_TAMANG.png",
+    "sort_order": 80,
+    "featured": false
+  },
+  {
+    "name": "Kazi Man Tamang",
+    "role": "Project Manager",
+    "bio": "Nepal.\n15 years of experience in civil works.\nConventional civil works",
+    "source": "/img/teams/KAZI_MAN_LAMA.png",
+    "sort_order": 90,
+    "featured": false
+  },
+  {
+    "name": "Nedup Zangpo Lepcha",
+    "role": "Structural Engineer (Bamboo)",
+    "bio": "Diploma, B.Tech in Civil Engineering.\n*M.Tech in Structural Engineering (S.M.I.T, Majhitar)",
+    "source": "/img/teams/NEDUP_ZANGPO_LEPCHA.png",
+    "sort_order": 100,
+    "featured": false
+  },
+  {
+    "name": "Aashutosh Tiwari",
+    "role": "Aquaponics Guru",
+    "bio": "Bachelor's in Fisheries.\nSpecialised with ornamental (aquarium) fishes & aquaculture",
+    "source": "/img/teams/AASHUTOSH_TIWARI.png",
+    "sort_order": 110,
+    "featured": false
+  },
+  {
+    "name": "Achong Lepcha",
+    "role": "Solar Energy Guru",
+    "bio": "Diploma, B.Tech in Civil Engineering.",
+    "source": "/img/teams/ACHONG_LEPCHA.png",
+    "sort_order": 120,
+    "featured": false
+  },
+  {
+    "name": "Pravesh Pradhan",
+    "role": "Rain Water Harvesting Guru",
+    "bio": "Diploma, B.Tech in Civil Engineering.\nWorked as technician for RWH project's.",
+    "source": "/img/teams/PRAVESH_PRADHAN.png",
+    "sort_order": 130,
+    "featured": false
+  },
+  {
+    "name": "Amit Rai",
+    "role": "Zero Waste Management Guru",
+    "bio": "Diploma, B.Tech in Civil Engineering.\nCertification on Waste management.",
+    "source": "/img/teams/AMIT_RAI.png",
+    "sort_order": 140,
+    "featured": false
+  },
+  {
+    "name": "Nandeshwar Rabha",
+    "role": "Head Technician",
+    "bio": "Trained and experienced in Earthen Construction.",
+    "source": "/img/teams/headtech.png",
+    "sort_order": 150,
+    "featured": false
+  },
+  {
+    "name": "Namrakh Subba",
+    "role": "Influencer Partner",
+    "bio": "Instagram: @goankobhai",
+    "source": "/img/gaonn.jpg",
+    "sort_order": 160,
+    "featured": false
+  }
+]

@@ -72,3 +72,47 @@ CREATE TABLE IF NOT EXISTS blogs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Managed team profiles; photos live in TEAM_UPLOAD_DIR, never in the database.
+CREATE TABLE IF NOT EXISTS team_members (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    role VARCHAR(160) NOT NULL,
+    bio TEXT NOT NULL DEFAULT '',
+    image_filename TEXT NOT NULL,
+    featured BOOLEAN NOT NULL DEFAULT FALSE,
+    sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 99999),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS team_members_order ON team_members (sort_order, id);
+
+-- Stable identifiers keep starter articles from duplicating on repeated imports.
+ALTER TABLE blogs ADD COLUMN IF NOT EXISTS seed_key TEXT UNIQUE;
+
+-- Optional editorial metadata; public pages fall back to title and article text.
+ALTER TABLE blogs ADD COLUMN IF NOT EXISTS seo_title VARCHAR(120) NOT NULL DEFAULT '';
+ALTER TABLE blogs ADD COLUMN IF NOT EXISTS seo_description VARCHAR(200) NOT NULL DEFAULT '';
+
+-- Site-wide switches controlled from the admin workspace
+CREATE TABLE IF NOT EXISTS site_settings (
+    key        TEXT PRIMARY KEY,
+    value      JSONB       NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Internship applications are open until an admin closes them
+INSERT INTO site_settings (key, value)
+VALUES ('internship_open', 'true')
+ON CONFLICT (key) DO NOTHING;
+
+-- Review status for internship applications (managed in the admin workspace)
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'new';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'internships_status_check') THEN
+        ALTER TABLE internships ADD CONSTRAINT internships_status_check
+            CHECK (status IN ('new', 'reviewed', 'contacted'));
+    END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS internships_created_at_idx ON internships (created_at DESC);

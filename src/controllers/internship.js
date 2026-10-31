@@ -1,5 +1,6 @@
 const internshipModel = require("../models/internship")
 const imageUploader = require("../utils/uploader")
+const settings = require("../models/settings")
 
 const internshipData = async (req, res, next) => {
     try {
@@ -50,13 +51,44 @@ const internshipData = async (req, res, next) => {
     }
 }
 
-const getInternshipData = async (req, res, next) => {
+// Runs before the upload so nothing is stored while applications are closed
+const ensureOpen = async (req, res, next) => {
     try {
-        const result = await internshipModel.findAll()
-        res.status(200).json(result)
+        if (!(await settings.isInternshipOpen()))
+            return res.status(403).json({
+                message:
+                    "There is no internship open at the moment. Please check back later.",
+            })
+        next()
     } catch (error) {
         next(error)
     }
 }
 
-module.exports = { internshipData, getInternshipData }
+// Admin: list applications (search by name, email, phone, institution or city)
+const listApplications = async (req, res, next) => {
+    try {
+        const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 120) : ""
+        const status = internshipModel.STATUSES.includes(req.query.status) ? req.query.status : ""
+        res.json(await internshipModel.findAll({ search, status }))
+    } catch (error) {
+        next(error)
+    }
+}
+
+// Admin: mark an application as new, reviewed or contacted
+const updateApplicationStatus = async (req, res, next) => {
+    try {
+        if (!/^[1-9]\d{0,9}$/.test(req.params.id) || Number(req.params.id) > 2147483647)
+            return res.status(400).json({ message: "Invalid application ID." })
+        if (!internshipModel.STATUSES.includes(req.body?.status))
+            return res.status(400).json({ message: "Choose new, reviewed or contacted." })
+        const updated = await internshipModel.updateStatus(Number(req.params.id), req.body.status)
+        if (!updated) return res.status(404).json({ message: "Application not found." })
+        res.json(updated)
+    } catch (error) {
+        next(error)
+    }
+}
+
+module.exports = { internshipData, ensureOpen, listApplications, updateApplicationStatus }

@@ -16,7 +16,6 @@
         "test:blogs": "node --test test/blogs.test.js"
     },
     "dependencies": {
-        "cloudinary": "^1.41.3",
         "cors": "^2.8.5",
         "dotenv": "^16.4.5",
         "express": "^4.19.1",

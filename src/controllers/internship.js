@@ -1,5 +1,5 @@
 const internshipModel = require("../models/internship")
-const imageUploader = require("../utils/uploader")
+const { saveFile, removeFile, serialize } = require("../utils/internshipFiles")
 const settings = require("../models/settings")
 
 const internshipData = async (req, res, next) => {
@@ -28,8 +28,7 @@ const internshipData = async (req, res, next) => {
             !req.file
         )
             return res.status(400).json({ message: "Fill All The Fields" })
-        const imagePath = req.file.path
-        const result = await imageUploader(imagePath, "MudBeaverSikkim")
+        const filename = await saveFile(req.file)
         await internshipModel.create({
             name,
             date_of_birth,
@@ -40,7 +39,10 @@ const internshipData = async (req, res, next) => {
             region,
             zip_code,
             institution,
-            screenshot: result.secure_url,
+            screenshot: filename,
+        }).catch(async (error) => {
+            await removeFile(filename)
+            throw error
         })
         res.status(201).json({
             message:
@@ -70,7 +72,7 @@ const listApplications = async (req, res, next) => {
     try {
         const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 120) : ""
         const status = internshipModel.STATUSES.includes(req.query.status) ? req.query.status : ""
-        res.json(await internshipModel.findAll({ search, status }))
+        res.json((await internshipModel.findAll({ search, status })).map(serialize))
     } catch (error) {
         next(error)
     }

@@ -5,7 +5,7 @@ Express + PostgreSQL API for the Mud Beaver Sikkim website.
 ## Setup
 
 ```bash
-cp .env.example .env      # then fill in the Cloudinary keys
+cp .env.example .env      # then set the admin credentials
 npm install
 npm run db:up             # starts Postgres in Docker; tables are created on first start
 npm run dev               # http://localhost:4000
@@ -26,7 +26,7 @@ npm run dev               # http://localhost:4000
 | POST   | `/api/services`        | `name, email, mobile, service_type, message`                                                           |
 | POST   | `/api/appointment`     | `username, email, mobile, service_type, message`                                                       |
 | POST   | `/api/requirements`    | `username, email, address, phone, site_details, area, budget, category, services, message`             |
-| POST   | `/api/internship`      | multipart: `name, date_of_birth, email, phone, address, city, region, zip_code, institution, image`    |
+| POST   | `/api/internship`      | multipart: `name, date_of_birth, email, phone, address, city, region, zip_code, institution, image`  (JPG/PNG/WebP/PDF, max 10 MB)
 | GET    | `/api/internship-data` |                                                                                                        |
 
 ## made with ❤️ by Waglogy.
@@ -53,3 +53,8 @@ Open `/admin`, sign in with the existing admin credentials, and select **Blog ar
 Images are validated and converted to WebP (maximum 1800 × 1800) in `backend/uploads/blogs`, served at `/api/blog-images/`. Set an absolute `BLOG_UPLOAD_DIR` for a persistent server volume; back it up with PostgreSQL. Updates retain only photos belonging to the article; removed files are cleaned up after the database commit. Failed uploads clean up newly created files. Existing external photo URLs are retained as-is until removed from the article; external files are not deleted.
 
 Run `npm run db:migrate` and `npm run db:seed-blogs` in the backend directory to add three starter articles. These use original general-interest text and existing site photography; they do not describe invented completed projects. Stable seed keys prevent duplicates and preserve edits on repeated runs. Explicitly re-running the seed after deleting a starter article recreates it. Use `npm run test:blogs` for isolated database and file-storage integration checks.
+
+
+## Internship payment files
+
+Payment screenshots (JPG, PNG, WebP) and PDF receipts, up to 10 MB, are stored on disk in `backend/uploads/internships` (set an absolute `INTERNSHIP_UPLOAD_DIR` for a persistent volume; back it up with PostgreSQL). Images are validated and re-encoded to WebP with metadata stripped; PDFs are checked for a PDF header and stored as-is. Files are named with random UUIDs and served only to signed-in admins at `/api/admin/internship-files/`. Applications submitted earlier keep their existing Cloudinary URLs.

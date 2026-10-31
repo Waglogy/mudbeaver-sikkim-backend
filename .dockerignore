@@ -1,0 +1,11 @@
+node_modules
+uploads
+test
+.git
+.github
+.env*
+.vscode
+*.md
+docker-compose.yml
+Dockerfile
+.dockerignore

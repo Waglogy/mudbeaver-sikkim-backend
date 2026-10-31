@@ -1,0 +1,133 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mudbeaversikkim
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/mudbeaversikkim
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run test:teams
+      - run: npm run test:blogs
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/master' && github.event_name == 'push'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build ARM64 image and export
+        run: |
+          docker buildx build \
+            --platform linux/arm64 \
+            --tag mudbeaver-backend:latest \
+            --output type=docker,dest=mudbeaver-backend.tar \
+            .
+
+      - name: Setup SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+
+      - name: Add server to known hosts
+        run: ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Transfer image to Oracle server
+        run: |
+          scp mudbeaver-backend.tar ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:/tmp/mudbeaver-backend.tar
+
+      - name: Write .env file on server
+        run: |
+          ssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} << 'EOF'
+            mkdir -p ~/mudbeaver-backend
+            umask 077
+            cat > ~/mudbeaver-backend/.env << 'ENVFILE'
+          PORT=4000
+          NODE_ENV=production
+          DATABASE_URL=postgres://mudbeaver:${{ secrets.POSTGRES_PASSWORD }}@mudbeaver-postgres:5432/mudbeaversikkim
+          DATABASE_SSL=false
+          CORS_ORIGIN=${{ secrets.CORS_ORIGIN }}
+          ADMIN_USERNAME=${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
+          TRUST_PROXY=loopback,uniquelocal
+          ENVFILE
+            cat > ~/mudbeaver-backend/postgres.env << 'ENVFILE'
+          POSTGRES_USER=mudbeaver
+          POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB=mudbeaversikkim
+          ENVFILE
+          EOF
+
+      - name: Deploy on Oracle ARM server
+        run: |
+          ssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} << 'EOF'
+            set -e
+            docker load -i /tmp/mudbeaver-backend.tar
+            docker network create mudbeaver-net 2>/dev/null || true
+            # Caddy proxies api.mudbeaversikkim.in to this network
+            docker network connect mudbeaver-net caddy 2>/dev/null || true
+
+            # Database: created once, data kept in the mudbeaver-pgdata volume
+            if ! docker container inspect mudbeaver-postgres >/dev/null 2>&1; then
+              docker run -d \
+                --name mudbeaver-postgres \
+                --network mudbeaver-net \
+                --restart unless-stopped \
+                --env-file ~/mudbeaver-backend/postgres.env \
+                -v mudbeaver-pgdata:/var/lib/postgresql/data \
+                postgres:16-alpine
+            fi
+            docker start mudbeaver-postgres >/dev/null
+            for i in $(seq 1 30); do
+              docker exec mudbeaver-postgres pg_isready -U mudbeaver -d mudbeaversikkim >/dev/null 2>&1 && break
+              sleep 2
+            done
+
+            # Apply db/schema.sql (safe to run on every deploy)
+            docker run --rm \
+              --network mudbeaver-net \
+              --env-file ~/mudbeaver-backend/.env \
+              mudbeaver-backend:latest node db/migrate.js
+
+            docker stop mudbeaver-backend || true
+            docker rm mudbeaver-backend || true
+            docker run -d \
+              --name mudbeaver-backend \
+              --network mudbeaver-net \
+              --restart unless-stopped \
+              --env-file ~/mudbeaver-backend/.env \
+              -v mudbeaver-uploads:/app/uploads \
+              mudbeaver-backend:latest
+            rm /tmp/mudbeaver-backend.tar
+            docker image prune -f
+          EOF

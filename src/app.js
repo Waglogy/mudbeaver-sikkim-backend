@@ -6,6 +6,9 @@ const { notFound, errorHandler } = require("./middleware/errorHandler")
 
 const app = express()
 
+// Behind Caddy + the Next.js proxy: use the real client IP (login rate limit)
+if (process.env.TRUST_PROXY) app.set("trust proxy", process.env.TRUST_PROXY)
+
 const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:3000")
     .split(",")
     .map((origin) => origin.trim())

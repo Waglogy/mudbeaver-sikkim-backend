@@ -1,0 +1,24 @@
+const express = require("express")
+const cors = require("cors")
+const { notFound, errorHandler } = require("./middleware/errorHandler")
+
+// Init. App
+
+const app = express()
+
+const allowedOrigins = (process.env.CORS_ORIGIN || "http://localhost:3000")
+    .split(",")
+    .map((origin) => origin.trim())
+
+app.use(cors({ origin: allowedOrigins }))
+app.use(express.urlencoded({ extended: true, limit: "100mb" }))
+app.use(express.json({ limit: "100mb" }))
+
+// Using Routes Middleware
+
+app.use("/api", require("./routes/route"))
+
+app.use(notFound)
+app.use(errorHandler)
+
+module.exports = app

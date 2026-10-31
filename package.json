@@ -1,0 +1,28 @@
+{
+    "name": "mudbeaversikkim-backend",
+    "version": "1.0.0",
+    "private": true,
+    "main": "src/index.js",
+    "license": "MIT",
+    "scripts": {
+        "dev": "nodemon src/index.js",
+        "start": "node src/index.js",
+        "db:up": "docker compose up -d",
+        "db:down": "docker compose down",
+        "db:migrate": "node db/migrate.js"
+    },
+    "dependencies": {
+        "cloudinary": "^1.41.3",
+        "cors": "^2.8.5",
+        "dotenv": "^16.4.5",
+        "express": "^4.19.1",
+        "multer": "1.4.5-lts.1",
+        "pg": "^8.13.0"
+    },
+    "devDependencies": {
+        "nodemon": "^3.1.0"
+    },
+    "engines": {
+        "node": ">=18"
+    }
+}

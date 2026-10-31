@@ -1,0 +1,26 @@
+# Explicit project name so Compose never mixes this up with other folders named "backend"
+name: mudbeaversikkim
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mudbeaversikkim-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: mudbeaversikkim
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Creates the tables on the first start (empty volume)
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mudbeaversikkim"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

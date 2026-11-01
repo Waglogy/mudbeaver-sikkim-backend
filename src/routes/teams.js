@@ -44,7 +44,7 @@ router.use("/admin", sameOrigin)
 router.post("/admin/login", express.json({ limit: "4kb" }), login)
 router.post("/admin/logout", logout)
 router.use("/admin", requireAdmin)
-router.get("/admin/session", (req, res) => res.json({ username: process.env.ADMIN_USERNAME }))
+router.get("/admin/session", (req, res) => res.json({ username: req.admin.username }))
 router.get("/admin/teams", asyncRoute(async (req, res) => {
     const { rows } = await pool.query("SELECT * FROM team_members ORDER BY sort_order, id")
     res.json(rows.map(serialize))

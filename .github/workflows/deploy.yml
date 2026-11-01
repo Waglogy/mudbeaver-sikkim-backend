@@ -77,8 +77,6 @@ jobs:
           DATABASE_URL=postgres://mudbeaver:${{ secrets.POSTGRES_PASSWORD }}@mudbeaver-postgres:5432/mudbeaversikkim
           DATABASE_SSL=false
           CORS_ORIGIN=${{ secrets.CORS_ORIGIN }}
-          ADMIN_USERNAME=${{ secrets.ADMIN_USERNAME }}
-          ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }}
           TRUST_PROXY=loopback,uniquelocal
           ENVFILE
             cat > ~/mudbeaver-backend/postgres.env << 'ENVFILE'

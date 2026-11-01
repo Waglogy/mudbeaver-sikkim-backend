@@ -116,3 +116,12 @@ BEGIN
     END IF;
 END $$;
 CREATE INDEX IF NOT EXISTS internships_created_at_idx ON internships (created_at DESC);
+
+-- Admin accounts. Created only from the server CLI (npm run admin:create); there is no register route.
+CREATE TABLE IF NOT EXISTS admin_users (
+    id            SERIAL PRIMARY KEY,
+    username      VARCHAR(64) NOT NULL UNIQUE,
+    password_hash TEXT        NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

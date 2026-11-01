@@ -10,8 +10,7 @@ test("protected team CRUD, WebP storage and public visibility", async () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), "mb-teams-"))
     const schema = `teams_test_${crypto.randomBytes(6).toString("hex")}`
     process.env.TEAM_UPLOAD_DIR = directory
-    process.env.ADMIN_USERNAME = "test-admin"
-    process.env.ADMIN_PASSWORD = crypto.randomBytes(24).toString("hex")
+    const adminUser = { username: "test-admin", password: crypto.randomBytes(24).toString("hex") }
     process.env.CORS_ORIGIN = "http://localhost:3000"
     const pool = require("../src/config/db")
     // Every application connection is isolated from the user's tables.
@@ -20,6 +19,8 @@ test("protected team CRUD, WebP storage and public visibility", async () => {
     let server
     try {
         await pool.query(await fs.readFile(path.join(__dirname, "../db/schema.sql"), "utf8"))
+        const { hashPassword } = require("../src/utils/password")
+        await pool.query("INSERT INTO admin_users (username, password_hash) VALUES ($1, $2)", [adminUser.username, await hashPassword(adminUser.password)])
         const app = require("../src/app")
         server = app.listen(0)
         await new Promise(resolve => server.once("listening", resolve))
@@ -31,7 +32,7 @@ test("protected team CRUD, WebP storage and public visibility", async () => {
         assert.equal((await call("/admin/login", { method: "POST", headers: { Origin: "https://evil.example" } })).status, 403)
         const login = body => call("/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
         assert.equal((await login({ username: "test-admin", password: "wrong" })).status, 401)
-        const signedIn = await login({ username: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD })
+        const signedIn = await login({ username: adminUser.username, password: adminUser.password })
         assert.equal(signedIn.status, 200)
         const cookie = signedIn.headers.get("set-cookie").split(";")[0]
         assert.match(signedIn.headers.get("set-cookie"), /HttpOnly/)

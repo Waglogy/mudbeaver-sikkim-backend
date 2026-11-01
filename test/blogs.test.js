@@ -10,8 +10,7 @@ test("blog admin CRUD, optional 0–5 photos, safe retention and image cleanup",
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), "mb-blogs-"))
     const schema = `blogs_test_${crypto.randomBytes(6).toString("hex")}`
     process.env.BLOG_UPLOAD_DIR = directory
-    process.env.ADMIN_USERNAME = "blog-admin"
-    process.env.ADMIN_PASSWORD = crypto.randomBytes(24).toString("hex")
+    const adminUser = { username: "blog-admin", password: crypto.randomBytes(24).toString("hex") }
     process.env.CORS_ORIGIN = "http://localhost:3000"
     const pool = require("../src/config/db")
     pool.options.options = `-c search_path=${schema}`
@@ -19,6 +18,8 @@ test("blog admin CRUD, optional 0–5 photos, safe retention and image cleanup",
     let server
     try {
         await pool.query(await fs.readFile(path.join(__dirname, "../db/schema.sql"), "utf8"))
+        const { hashPassword } = require("../src/utils/password")
+        await pool.query("INSERT INTO admin_users (username, password_hash) VALUES ($1, $2)", [adminUser.username, await hashPassword(adminUser.password)])
         const app = require("../src/app")
         server = app.listen(0)
         await new Promise(resolve => server.once("listening", resolve))
@@ -28,7 +29,7 @@ test("blog admin CRUD, optional 0–5 photos, safe retention and image cleanup",
         assert.equal((await call("/admin/blogs")).status, 401)
         assert.equal((await call("/admin/blogs", { method: "POST" })).status, 401)
         assert.equal((await call("/admin/blogs/1", { method: "DELETE" })).status, 401)
-        const login = await call("/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD }) })
+        const login = await call("/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: adminUser.username, password: adminUser.password }) })
         assert.equal(login.status, 200)
         const cookie = login.headers.get("set-cookie").split(";")[0]
         const admin = (route, options = {}) => call(route, { ...options, headers: { ...options.headers, Cookie: cookie } })

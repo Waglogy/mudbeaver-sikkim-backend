@@ -5,9 +5,10 @@ Express + PostgreSQL API for the Mud Beaver Sikkim website.
 ## Setup
 
 ```bash
-cp .env.example .env      # then set the admin credentials
+cp .env.example .env
 npm install
 npm run db:up             # starts Postgres in Docker; tables are created on first start
+npm run admin:create -- admin   # prompts for a password (12+ characters)
 npm run dev               # http://localhost:4000
 ```
 
@@ -35,7 +36,7 @@ npm run dev               # http://localhost:4000
 ## Team admin
 
 - Open the frontend at `/admin`. The admin is separate from the public site layout.
-- Configure `ADMIN_USERNAME` and `ADMIN_PASSWORD` (at least 16 characters) in `backend/.env`. A unique local password was generated during setup; no default production password is included in source control.
+- Admin accounts are stored in the `admin_users` table (scrypt-hashed passwords). There is no register route; create accounts from the server shell with `npm run admin:create -- <username>` (prompts for a 12+ character password; running it again for an existing username resets the password). Remove one with `npm run admin:delete -- <username>`. In production: `docker exec -it mudbeaver-backend node db/create-admin.js <username>`. Deleting an admin or changing a password doesn't end sessions that are already signed in; restart the backend to sign everyone out.
 - Run `npm run db:migrate`, then `npm run db:seed-teams` from the backend directory. The seed imports the 16 existing profiles and converts their original portraits to WebP. It skips an already populated team table, so edits are preserved. Run this import only for initial setup; it deliberately repopulates an empty table if explicitly run again.
 - Start the backend and frontend as usual. Both the homepage and `/teams` load `/api/teams`. Homepage profiles have `featured=true`, and both lists sort by display order, then ID.
 - The admin can add, edit, replace photos, set homepage visibility and display order, and delete profiles. Deleting a member removes their stored portrait; replacing a photo removes the previous file after the database update succeeds.

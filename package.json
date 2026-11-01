@@ -13,7 +13,9 @@
         "db:seed-teams": "node db/seed-teams.js",
         "test:teams": "node --test test/teams.test.js",
         "db:seed-blogs": "node db/seed-blogs.js",
-        "test:blogs": "node --test test/blogs.test.js"
+        "test:blogs": "node --test test/blogs.test.js",
+        "admin:create": "node db/create-admin.js",
+        "admin:delete": "node db/delete-admin.js"
     },
     "dependencies": {
         "cors": "^2.8.5",

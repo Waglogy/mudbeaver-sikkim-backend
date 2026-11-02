@@ -93,4 +93,18 @@ const updateApplicationStatus = async (req, res, next) => {
     }
 }
 
-module.exports = { internshipData, ensureOpen, listApplications, updateApplicationStatus }
+// Admin: delete an application and its payment screenshot / PDF
+const deleteApplication = async (req, res, next) => {
+    try {
+        if (!/^[1-9]\d{0,9}$/.test(req.params.id) || Number(req.params.id) > 2147483647)
+            return res.status(400).json({ message: "Invalid application ID." })
+        const deleted = await internshipModel.remove(Number(req.params.id))
+        if (!deleted) return res.status(404).json({ message: "Application not found." })
+        await removeFile(deleted.screenshot)
+        res.json({ message: "Application deleted." })
+    } catch (error) {
+        next(error)
+    }
+}
+
+module.exports = { internshipData, ensureOpen, listApplications, updateApplicationStatus, deleteApplication }

@@ -37,7 +37,7 @@ router.post(
 
 // 4. Requirements
 
-router.post("/requirements", requirementController)
+router.post("/requirements", uploader.requirementFiles, requirementController)
 
 // 5. Appointments
 

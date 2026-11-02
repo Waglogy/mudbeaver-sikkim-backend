@@ -71,4 +71,10 @@ const updateStatus = async (id, status) => {
     return rows[0]
 }
 
-module.exports = { create, findAll, updateStatus, STATUSES }
+// Returns the deleted row (so its payment file can be removed), or undefined
+const remove = async (id) => {
+    const { rows } = await pool.query("DELETE FROM internships WHERE id = $1 RETURNING id, screenshot", [id])
+    return rows[0]
+}
+
+module.exports = { create, findAll, updateStatus, remove, STATUSES }

@@ -66,4 +66,11 @@ router.patch(
     internshipController.updateApplicationStatus,
 )
 
+router.delete(
+    "/admin/internships/:id",
+    sameOrigin,
+    requireAdmin,
+    internshipController.deleteApplication,
+)
+
 module.exports = router

@@ -125,3 +125,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Files attached to a project enquiry: [{ kind, file, type, name }]
+-- kind: drawings | site_photos | references; files live in REQUIREMENT_UPLOAD_DIR
+ALTER TABLE requirements ADD COLUMN IF NOT EXISTS attachments JSONB NOT NULL DEFAULT '[]'::jsonb;

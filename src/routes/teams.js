@@ -58,6 +58,28 @@ router.post("/admin/teams", upload, asyncRoute(async (req, res) => {
         res.status(201).json(serialize(rows[0]))
     } catch (error) { await removeImage(filename); throw error }
 }))
+// Saves the order set by dragging in the admin list; must come before /:id
+router.put("/admin/teams/order", express.json({ limit: "16kb" }), asyncRoute(async (req, res) => {
+    const ids = req.body?.ids
+    if (!Array.isArray(ids) || !ids.length || ids.length > 1000 || !ids.every(id => Number.isInteger(id) && id > 0 && id <= 2147483647) || new Set(ids).size !== ids.length)
+        return res.status(400).json({ message: "Send the full list of members in their new order." })
+    const client = await pool.connect()
+    try {
+        await client.query("BEGIN")
+        const existing = await client.query("SELECT id FROM team_members FOR UPDATE")
+        if (existing.rows.length !== ids.length || !existing.rows.every(row => ids.includes(row.id))) {
+            await client.query("ROLLBACK")
+            return res.status(409).json({ message: "The team list changed elsewhere. Refresh and try again." })
+        }
+        await client.query("UPDATE team_members t SET sort_order = o.position, updated_at = NOW() FROM unnest($1::int[]) WITH ORDINALITY AS o(id, position) WHERE t.id = o.id", [ids])
+        await client.query("COMMIT")
+    } catch (error) {
+        await client.query("ROLLBACK").catch(() => {})
+        throw error
+    } finally { client.release() }
+    const { rows } = await pool.query("SELECT * FROM team_members ORDER BY sort_order, id")
+    res.json(rows.map(serialize))
+}))
 router.put("/admin/teams/:id", validateId, upload, asyncRoute(async (req, res) => {
     const values = fields(req.body)
     const client = await pool.connect()

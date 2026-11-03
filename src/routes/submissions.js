@@ -22,8 +22,13 @@ router.use(
         dotfiles: "deny",
         index: false,
         fallthrough: false,
-        setHeaders(res) {
+        setHeaders(res, filePath) {
             res.set("X-Content-Type-Options", "nosniff")
+            // Browsers can't show DWG files, so download them for AutoCAD
+            if (filePath.endsWith(".dwg")) {
+                res.set("Content-Type", "application/acad")
+                res.set("Content-Disposition", "attachment")
+            }
             res.set("Cache-Control", "private, no-store")
         },
     }),

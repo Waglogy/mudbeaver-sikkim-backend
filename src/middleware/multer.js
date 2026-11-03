@@ -1,19 +1,24 @@
 const multer = require("multer")
 
 const TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+// Browsers report AutoCAD drawings under many types (often none), so also go by extension
+const DWG_TYPES = ["", "application/octet-stream", "application/acad", "application/x-acad", "application/autocad_dwg", "application/dwg", "application/x-dwg", "application/x-autocad", "image/vnd.dwg", "image/x-dwg", "drawing/dwg"]
+const isDwg = (file) => /\.dwg$/i.test(file.originalname || "") && DWG_TYPES.includes(file.mimetype || "")
 
 // Kept in memory; contents are validated before anything is written to disk
 const fileFilter = (req, file, cb) => {
-    if (!TYPES.includes(file.mimetype)) {
-        return cb(Object.assign(new Error("Upload a JPG, PNG, WebP image or a PDF."), { status: 400 }))
+    if (!TYPES.includes(file.mimetype) && !isDwg(file)) {
+        return cb(Object.assign(new Error("Upload a JPG, PNG, WebP image, a PDF or a DWG drawing."), { status: 400 }))
     }
     cb(null, true)
 }
 
+// Single uploads (internship payment receipt) take no DWG files
 const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 20, fieldSize: 2000 },
-    fileFilter,
+    fileFilter: (req, file, cb) =>
+        TYPES.includes(file.mimetype) ? cb(null, true) : cb(Object.assign(new Error("Upload a JPG, PNG, WebP image or a PDF."), { status: 400 })),
 })
 
 // Project enquiry: several drawings/photos, and a longer message field
@@ -34,6 +39,7 @@ const friendly = (next) => (error) => {
 }
 
 module.exports = {
+    isDwg,
     single: (field) => (req, res, next) => upload.single(field)(req, res, friendly(next)),
     // Only parses multipart requests; plain form posts pass straight through
     requirementFiles: (req, res, next) =>

@@ -6,7 +6,7 @@ const { validId } = require("./submissions")
 const TOKEN = /^[A-Za-z0-9_-]{24}$/
 const invalid = (message) => Object.assign(new Error(message), { status: 400 })
 
-// The project brief: same questions as the website's project enquiry form
+// The project brief: the website's project enquiry questions plus the plot area
 // field -> [label, maximum length, number?]
 const ANSWERS = {
     username: ["your name", 120],
@@ -15,6 +15,7 @@ const ANSWERS = {
     address: ["your address", 300],
     site_details: ["the site details", 500],
     category: ["the category", 200],
+    plot_area: ["the plot area", 12, true],
     area: ["the built-up area", 12, true],
     budget: ["the budget", 15, true],
     services: ["the services required", 300],

@@ -24,6 +24,7 @@ app.use("/api", require("./routes/settings"))
 app.use("/api", require("./routes/blogs"))
 app.use("/api", require("./routes/teams"))
 app.use("/api", require("./routes/submissions"))
+app.use("/api", require("./routes/clientBriefs"))
 app.use("/api", require("./routes/route"))
 
 app.use(notFound)

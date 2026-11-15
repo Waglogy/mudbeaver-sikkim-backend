@@ -129,3 +129,21 @@ CREATE TABLE IF NOT EXISTS admin_users (
 -- Files attached to a project enquiry: [{ kind, file, type, name }]
 -- kind: drawings | site_photos | references; files live in REQUIREMENT_UPLOAD_DIR
 ALTER TABLE requirements ADD COLUMN IF NOT EXISTS attachments JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+-- Project briefs for converted clients. The admin creates one per client and
+-- shares the private link (/brief/<token>); the client fills it in once.
+-- answers: the brief fields; attachments: same shape as requirements.attachments
+CREATE TABLE IF NOT EXISTS client_briefs (
+    id           SERIAL PRIMARY KEY,
+    token        TEXT        NOT NULL UNIQUE,
+    name         VARCHAR(120) NOT NULL,
+    email        VARCHAR(200) NOT NULL DEFAULT '',
+    phone        VARCHAR(20)  NOT NULL DEFAULT '',
+    note         VARCHAR(500) NOT NULL DEFAULT '',
+    status       TEXT        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'submitted')),
+    answers      JSONB,
+    attachments  JSONB       NOT NULL DEFAULT '[]'::jsonb,
+    submitted_at TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS client_briefs_created_at_idx ON client_briefs (created_at DESC);

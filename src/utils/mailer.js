@@ -21,7 +21,8 @@ function getTransporter() {
 
 const sendMail = ({ to, subject, text, html }) =>
     getTransporter().sendMail({
-        from: process.env.MAIL_FROM || `Mud Beavers Sikkim <${process.env.SMTP_USER}>`,
+        // Docker --env-file keeps quotes literally, so drop any around the value
+        from: process.env.MAIL_FROM?.replace(/^(["'])(.*)\1$/, "$2") || `Mud Beavers Sikkim <${process.env.SMTP_USER}>`,
         to,
         subject,
         text,

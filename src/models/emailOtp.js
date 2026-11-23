@@ -19,16 +19,20 @@ const recentSends = async (email) => {
     return rows[0]
 }
 
-// Returns the plain code to email; only its hash is stored
+// Returns the plain code to email (only its hash is stored) and the row id
 const create = async (email) => {
     const code = crypto.randomInt(0, 1000000).toString().padStart(6, "0")
-    await pool.query(
+    const { rows } = await pool.query(
         `INSERT INTO email_otps (email, code_hash, expires_at)
-         VALUES ($1, $2, NOW() + INTERVAL '${CODE_TTL_MINUTES} minutes')`,
+         VALUES ($1, $2, NOW() + INTERVAL '${CODE_TTL_MINUTES} minutes')
+         RETURNING id`,
         [email, hash(`${email}:${code}`)],
     )
-    return code
+    return { id: rows[0].id, code }
 }
+
+// Drops a code that couldn't be emailed, so it doesn't count towards the send limits
+const remove = (id) => pool.query("DELETE FROM email_otps WHERE id = $1", [id])
 
 // Checks the latest code for the email. Returns a token on success, or an error message.
 const verify = async (email, code) => {
@@ -61,4 +65,4 @@ const isVerified = async (email, token) => {
     return rowCount > 0
 }
 
-module.exports = { recentSends, create, verify, isVerified, CODE_TTL_MINUTES }
+module.exports = { recentSends, create, remove, verify, isVerified, CODE_TTL_MINUTES }

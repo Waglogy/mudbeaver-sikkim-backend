@@ -34,13 +34,14 @@ const sendOtp = async (req, res, next) => {
             return res.status(429).json({ message: "Please wait a minute before requesting another code." })
         if (sends.hour >= 5)
             return res.status(429).json({ message: "Too many codes requested for this email. Try again in an hour." })
-        const code = await emailOtp.create(email)
+        const { id, code } = await emailOtp.create(email)
         await sendMail({
             to: email,
             subject: `${code} is your Mud Beavers verification code`,
             text: `Your verification code for the Mud Beavers training cum internship application is ${code}.\n\nIt expires in ${emailOtp.CODE_TTL_MINUTES} minutes. If you didn't request it, you can ignore this email.`,
             html: `<p>Your verification code for the Mud Beavers training cum internship application is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in ${emailOtp.CODE_TTL_MINUTES} minutes. If you didn't request it, you can ignore this email.</p>`,
-        }).catch((error) => {
+        }).catch(async (error) => {
+            await emailOtp.remove(id).catch(() => {})
             if (error.status) throw error
             console.error("Unable to send verification email:", error.message)
             throw Object.assign(new Error("We couldn't send the code. Check the email address and try again."), { status: 502 })

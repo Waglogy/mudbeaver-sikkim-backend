@@ -43,6 +43,8 @@ async function removeFile(filename) {
 // Older rows hold full Cloudinary URLs; newer rows hold a local filename
 function serialize(row) {
     const value = row.screenshot || ""
+    // Razorpay applications have no screenshot
+    if (!value) return { ...row, screenshot: null, screenshot_type: null }
     if (!FILENAME.test(value)) return { ...row, screenshot_type: /\.pdf($|\?)/i.test(value) ? "pdf" : "image" }
     return {
         ...row,

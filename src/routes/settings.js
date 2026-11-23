@@ -14,6 +14,7 @@ router.get(
     asyncRoute(async (req, res) => {
         res.set("Cache-Control", "no-store").json({
             open: await settings.isInternshipOpen(),
+            fees: await settings.getInternshipFees(),
         })
     }),
 )
@@ -28,6 +29,24 @@ router.put(
             return res.status(400).json({ message: "Choose open or closed." })
         await settings.set("internship_open", req.body.open)
         res.json({ open: req.body.open })
+    }),
+)
+
+// Admin: training fee (whole rupees) for each applicant background
+router.put(
+    "/admin/settings/internship-fees",
+    sameOrigin,
+    requireAdmin,
+    asyncRoute(async (req, res) => {
+        const fees = {}
+        for (const key of Object.keys(settings.DEFAULT_FEES)) {
+            const value = req.body?.[key]
+            if (!Number.isInteger(value) || value < 1 || value > 500000)
+                return res.status(400).json({ message: "Enter each fee as a whole number of rupees between 1 and 5,00,000." })
+            fees[key] = value
+        }
+        await settings.set("internship_fees", fees)
+        res.json({ fees })
     }),
 )
 

@@ -1,45 +1,58 @@
 const pool = require("../config/db")
 
-const create = async ({
-    name,
-    date_of_birth,
-    email,
-    phone,
-    address,
-    city,
-    region,
-    zip_code,
-    background,
-    institution,
-    screenshot,
-}) => {
+const FIELDS = ["name", "date_of_birth", "email", "phone", "address", "city", "region", "zip_code", "background", "institution", "amount", "razorpay_order_id"]
+
+// Saves an application awaiting payment. An applicant retrying payment reuses
+// their unpaid application from the last day instead of adding another one.
+const createPending = async (data) => {
+    const values = FIELDS.map((field) => data[field])
     const { rows } = await pool.query(
-        `INSERT INTO internships
-            (name, date_of_birth, email, phone, address, city, region, zip_code, background, institution, screenshot)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         RETURNING *`,
-        [
-            name,
-            date_of_birth,
-            email,
-            phone,
-            address,
-            city,
-            region,
-            zip_code,
-            background,
-            institution,
-            screenshot,
-        ],
+        `WITH previous AS (
+             SELECT id FROM internships
+             WHERE email = $3 AND payment_status = 'pending' AND created_at > NOW() - INTERVAL '1 day'
+             ORDER BY created_at DESC LIMIT 1
+         ), updated AS (
+             UPDATE internships SET (${FIELDS.join(", ")}) = (${FIELDS.map((_, i) => `$${i + 1}`).join(", ")})
+             WHERE id = (SELECT id FROM previous)
+             RETURNING id
+         ), inserted AS (
+             INSERT INTO internships (${FIELDS.join(", ")}, payment_status)
+             SELECT ${FIELDS.map((_, i) => `$${i + 1}`).join(", ")}, 'pending'
+             WHERE NOT EXISTS (SELECT 1 FROM updated)
+             RETURNING id
+         )
+         SELECT id FROM updated UNION ALL SELECT id FROM inserted`,
+        values,
+    )
+    return rows[0]
+}
+
+// Marks the application for this Razorpay order as paid. Returns the row the
+// first time (so a confirmation email is sent once), otherwise undefined.
+const markPaid = async (orderId, paymentId) => {
+    const { rows } = await pool.query(
+        `UPDATE internships SET payment_status = 'paid', razorpay_payment_id = $2, paid_at = NOW()
+         WHERE razorpay_order_id = $1 AND payment_status = 'pending'
+         RETURNING id, name, email, amount, background`,
+        [orderId, paymentId],
+    )
+    return rows[0]
+}
+
+const findByOrder = async (orderId) => {
+    const { rows } = await pool.query(
+        "SELECT id, payment_status FROM internships WHERE razorpay_order_id = $1",
+        [orderId],
     )
     return rows[0]
 }
 
 const STATUSES = ["new", "reviewed", "contacted"]
 const BACKGROUNDS = ["institute", "professional", "enthusiast"]
+const PAYMENT_STATUSES = ["paid", "pending", "screenshot"]
 
-// Admin list, newest first; optional text search, status and background filters
-const findAll = async ({ search = "", status = "", background = "" } = {}) => {
+// Admin list, newest first; optional text search, status, background and payment filters
+const findAll = async ({ search = "", status = "", background = "", payment = "" } = {}) => {
     const where = []
     const params = []
     if (search) {
@@ -47,7 +60,7 @@ const findAll = async ({ search = "", status = "", background = "" } = {}) => {
         where.push(
             `(name ILIKE $${params.length} OR email ILIKE $${params.length}
               OR phone::text ILIKE $${params.length} OR institution ILIKE $${params.length}
-              OR city ILIKE $${params.length})`,
+              OR city ILIKE $${params.length} OR razorpay_payment_id ILIKE $${params.length})`,
         )
     }
     if (status) {
@@ -58,9 +71,14 @@ const findAll = async ({ search = "", status = "", background = "" } = {}) => {
         params.push(background)
         where.push(`background = $${params.length}`)
     }
+    if (payment) {
+        params.push(payment)
+        where.push(`payment_status = $${params.length}`)
+    }
     const { rows } = await pool.query(
         `SELECT id, name, date_of_birth, email, phone::text AS phone, address,
-                city, region, zip_code, background, institution, screenshot, status, created_at
+                city, region, zip_code, background, institution, screenshot, status,
+                payment_status, amount, razorpay_payment_id, paid_at, created_at
          FROM internships
          ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
          ORDER BY created_at DESC, id DESC
@@ -84,4 +102,4 @@ const remove = async (id) => {
     return rows[0]
 }
 
-module.exports = { create, findAll, updateStatus, remove, STATUSES, BACKGROUNDS }
+module.exports = { createPending, markPaid, findByOrder, findAll, updateStatus, remove, STATUSES, BACKGROUNDS, PAYMENT_STATUSES }

@@ -27,12 +27,11 @@ router.post("/services", servicesController.servicesPost)
 
 // 3. Internship
 
-router.post(
-    "/internship",
-    internshipController.ensureOpen,
-    uploader.single("image"),
-    internshipController.internshipData,
-)
+// Verify email by one-time code, then apply and pay with Razorpay
+router.post("/internship/otp", internshipController.ensureOpen, internshipController.sendOtp)
+router.post("/internship/otp/verify", internshipController.verifyOtp)
+router.post("/internship", internshipController.ensureOpen, internshipController.internshipData)
+router.post("/internship/payment/verify", internshipController.verifyPayment)
 
 
 // 4. Requirements

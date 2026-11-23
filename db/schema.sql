@@ -129,6 +129,42 @@ BEGIN
     END IF;
 END $$;
 
+-- Online payments (Razorpay). Earlier applications paid by QR and uploaded a
+-- screenshot, so they keep payment_status 'screenshot'. amount is in rupees.
+ALTER TABLE internships ALTER COLUMN screenshot DROP NOT NULL;
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'screenshot';
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS amount INTEGER;
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS razorpay_order_id TEXT;
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS razorpay_payment_id TEXT;
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS internships_razorpay_order_idx ON internships (razorpay_order_id);
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'internships_payment_status_check') THEN
+        ALTER TABLE internships ADD CONSTRAINT internships_payment_status_check
+            CHECK (payment_status IN ('screenshot', 'pending', 'paid'));
+    END IF;
+END $$;
+
+-- Training fee per background in rupees, set from the admin workspace
+INSERT INTO site_settings (key, value)
+VALUES ('internship_fees', '{"institute": 5000, "professional": 17000, "enthusiast": 17000}')
+ON CONFLICT (key) DO NOTHING;
+
+-- One-time codes that verify an applicant's email before they can apply.
+-- Only hashes are stored; token_hash is issued once the code is entered.
+CREATE TABLE IF NOT EXISTS email_otps (
+    id          SERIAL PRIMARY KEY,
+    email       TEXT        NOT NULL,
+    code_hash   TEXT        NOT NULL,
+    attempts    INTEGER     NOT NULL DEFAULT 0,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    token_hash  TEXT        UNIQUE,
+    verified_at TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS email_otps_email_idx ON email_otps (email, created_at DESC);
+
 -- Admin accounts. Created only from the server CLI (npm run admin:create); there is no register route.
 CREATE TABLE IF NOT EXISTS admin_users (
     id            SERIAL PRIMARY KEY,

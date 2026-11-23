@@ -27,7 +27,10 @@ npm run dev               # http://localhost:4000
 | POST   | `/api/services`        | `name, email, mobile, service_type, message`                                                           |
 | POST   | `/api/appointment`     | `username, email, mobile, service_type, message`                                                       |
 | POST   | `/api/requirements`    | `username, email, address, phone, site_details, area, budget, category, services, message`             |
-| POST   | `/api/internship`      | multipart: `name, date_of_birth, email, phone, address, city, region, zip_code, background (institute / professional / enthusiast), institution (institute name, required when background is institute), image`  (JPG/PNG/WebP/PDF, max 10 MB)
+| POST   | `/api/internship/otp`  | JSON: `email`. Emails a 6-digit code (valid 10 min; 1 per minute, 5 per hour per email) |
+| POST   | `/api/internship/otp/verify` | JSON: `email, code`. Returns `token` (valid 2 h) |
+| POST   | `/api/internship`      | JSON: `name, date_of_birth, email, email_token, phone, address, city, region, zip_code, background (institute / professional / enthusiast), institution (required for institute)`. Saves the application as payment pending and returns a Razorpay order |
+| POST   | `/api/internship/payment/verify` | JSON: Razorpay Checkout's `razorpay_order_id, razorpay_payment_id, razorpay_signature`. Marks the application paid |
 | GET    | `/api/internship-data` |                                                                                                        |
 
 ## made with ❤️ by Waglogy.
@@ -56,6 +59,12 @@ Images are validated and converted to WebP (maximum 1800 × 1800) in `backend/up
 Run `npm run db:migrate` and `npm run db:seed-blogs` in the backend directory to add three starter articles. These use original general-interest text and existing site photography; they do not describe invented completed projects. Stable seed keys prevent duplicates and preserve edits on repeated runs. Explicitly re-running the seed after deleting a starter article recreates it. Use `npm run test:blogs` for isolated database and file-storage integration checks.
 
 
+## Internship applications and payments
+
+Applicants verify their email with a one-time code (sent with Nodemailer over SMTP), fill in the form and pay with Razorpay. The fee depends on their background (institute, working professional, enthusiast) and is set by admins on the Internship page of the admin workspace. The application is saved as *payment pending* when Razorpay Checkout opens and marked *paid* once Razorpay Checkout returns and the payment signature is verified. If an applicant pays but closes the page before that, the application stays *payment pending*; check the payment in the Razorpay dashboard. Applicants get an email receipt.
+
+Set `SMTP_*`, `MAIL_FROM` and `RAZORPAY_*` in `.env` (see `.env.example`).
+
 ## Internship payment files
 
-Payment screenshots (JPG, PNG, WebP) and PDF receipts, up to 10 MB, are stored on disk in `backend/uploads/internships` (set an absolute `INTERNSHIP_UPLOAD_DIR` for a persistent volume; back it up with PostgreSQL). Images are validated and re-encoded to WebP with metadata stripped; PDFs are checked for a PDF header and stored as-is. Files are named with random UUIDs and served only to signed-in admins at `/api/admin/internship-files/`. Applications submitted earlier keep their existing Cloudinary URLs.
+Applications made before online payment have a payment screenshot. Payment screenshots (JPG, PNG, WebP) and PDF receipts, up to 10 MB, are stored on disk in `backend/uploads/internships` (set an absolute `INTERNSHIP_UPLOAD_DIR` for a persistent volume; back it up with PostgreSQL). Images are validated and re-encoded to WebP with metadata stripped; PDFs are checked for a PDF header and stored as-is. Files are named with random UUIDs and served only to signed-in admins at `/api/admin/internship-files/`. Applications submitted earlier keep their existing Cloudinary URLs.

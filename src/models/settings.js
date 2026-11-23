@@ -21,4 +21,8 @@ const set = async (key, value) => {
 
 const isInternshipOpen = async () => (await get("internship_open", true)) === true
 
-module.exports = { get, set, isInternshipOpen }
+// Training fee (rupees) per applicant background
+const DEFAULT_FEES = { institute: 5000, professional: 17000, enthusiast: 17000 }
+const getInternshipFees = async () => ({ ...DEFAULT_FEES, ...(await get("internship_fees", {})) })
+
+module.exports = { get, set, isInternshipOpen, getInternshipFees, DEFAULT_FEES }

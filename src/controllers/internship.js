@@ -1,66 +1,164 @@
 const internshipModel = require("../models/internship")
-const { saveFile, removeFile, serialize } = require("../utils/internshipFiles")
+const emailOtp = require("../models/emailOtp")
+const { removeFile, serialize } = require("../utils/internshipFiles")
 const settings = require("../models/settings")
+const { sendMail } = require("../utils/mailer")
+const { keyId: razorpayKeyId, createOrder, isValidPayment } = require("../utils/razorpay")
 
+const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/
+const normalizeEmail = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "")
+const BACKGROUND_LABELS = { institute: "Institute", professional: "Working professional", enthusiast: "Natural building / sustainability enthusiast" }
+const rupees = (amount) => `₹${Number(amount).toLocaleString("en-IN")}`
+
+// Per-IP limit on code requests, on top of the per-email limit in the database
+const ipSends = new Map()
+function ipLimited(ip) {
+    const now = Date.now()
+    for (const [key, value] of ipSends) if (value.expires <= now) ipSends.delete(key)
+    const entry = ipSends.get(ip) || { count: 0, expires: now + 60 * 60 * 1000 }
+    entry.count++
+    if (ipSends.size < 10000 || ipSends.has(ip)) ipSends.set(ip, entry)
+    return entry.count > 20
+}
+
+// 1. Email a one-time code to the applicant
+const sendOtp = async (req, res, next) => {
+    try {
+        const email = normalizeEmail(req.body?.email)
+        if (!EMAIL.test(email) || email.length > 254)
+            return res.status(400).json({ message: "Enter a valid email address." })
+        if (ipLimited(req.ip))
+            return res.status(429).json({ message: "Too many codes requested. Please try again later." })
+        const sends = await emailOtp.recentSends(email)
+        if (sends.minute > 0)
+            return res.status(429).json({ message: "Please wait a minute before requesting another code." })
+        if (sends.hour >= 5)
+            return res.status(429).json({ message: "Too many codes requested for this email. Try again in an hour." })
+        const code = await emailOtp.create(email)
+        await sendMail({
+            to: email,
+            subject: `${code} is your Mud Beavers verification code`,
+            text: `Your verification code for the Mud Beavers training cum internship application is ${code}.\n\nIt expires in ${emailOtp.CODE_TTL_MINUTES} minutes. If you didn't request it, you can ignore this email.`,
+            html: `<p>Your verification code for the Mud Beavers training cum internship application is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in ${emailOtp.CODE_TTL_MINUTES} minutes. If you didn't request it, you can ignore this email.</p>`,
+        }).catch((error) => {
+            if (error.status) throw error
+            console.error("Unable to send verification email:", error.message)
+            throw Object.assign(new Error("We couldn't send the code. Check the email address and try again."), { status: 502 })
+        })
+        res.json({ message: `We've sent a 6-digit code to ${email}.` })
+    } catch (error) {
+        next(error)
+    }
+}
+
+// 2. Check the code; returns a token that lets this email submit the application
+const verifyOtp = async (req, res, next) => {
+    try {
+        const email = normalizeEmail(req.body?.email)
+        const code = typeof req.body?.code === "string" ? req.body.code.trim() : ""
+        if (!EMAIL.test(email) || !/^\d{6}$/.test(code))
+            return res.status(400).json({ message: "Enter the 6-digit code from your email." })
+        const result = await emailOtp.verify(email, code)
+        if (result.error) return res.status(400).json({ message: result.error })
+        res.json({ token: result.token, message: "Email verified." })
+    } catch (error) {
+        next(error)
+    }
+}
+
+// 3. Save the application (payment pending) and open a Razorpay order for its fee
 const internshipData = async (req, res, next) => {
     try {
         const {
             name,
             date_of_birth,
-            email,
             phone,
             address,
             city,
             region,
             zip_code,
             background,
-        } = req.body
+        } = req.body || {}
+        const email = normalizeEmail(req.body?.email)
         // The institute name is only asked for (and kept) for institute applicants
         const institution =
             background === "institute" && typeof req.body.institution === "string"
                 ? req.body.institution.trim().slice(0, 254)
                 : null
+        const text = [name, date_of_birth, phone, address, city, region, zip_code]
         if (
-            !name ||
-            !date_of_birth ||
-            !email ||
-            !phone ||
-            !address ||
-            !city ||
-            !region ||
-            !zip_code ||
+            text.some((value) => typeof value !== "string" || !value.trim() || value.length > 254) ||
+            !EMAIL.test(email) ||
             !internshipModel.BACKGROUNDS.includes(background) ||
-            (background === "institute" && !institution) ||
-            !req.file
+            (background === "institute" && !institution)
         )
             return res.status(400).json({ message: "Fill All The Fields" })
-        const filename = await saveFile(req.file)
-        await internshipModel.create({
-            name,
+        if (!(await emailOtp.isVerified(email, req.body.email_token)))
+            return res.status(401).json({ message: "Please verify your email again before paying." })
+
+        const amount = (await settings.getInternshipFees())[background]
+        const order = await createOrder({
+            amount,
+            receipt: `internship_${Date.now()}`,
+            notes: { name: name.trim(), email, background: BACKGROUND_LABELS[background] },
+        })
+        await internshipModel.createPending({
+            name: name.trim(),
             date_of_birth,
             email,
             phone,
-            address,
-            city,
-            region,
+            address: address.trim(),
+            city: city.trim(),
+            region: region.trim(),
             zip_code,
             background,
             institution,
-            screenshot: filename,
-        }).catch(async (error) => {
-            await removeFile(filename)
-            throw error
+            amount,
+            razorpay_order_id: order.id,
         })
         res.status(201).json({
-            message:
-                "Thankyou for enrolling in this training 🙌 Now you'll be shortly directed to you respective batch on WhatsApp by one of our Admin!Hope you'll have a great time learning all about Natural Building & Sustainability🌱",
+            key: razorpayKeyId(),
+            order_id: order.id,
+            amount: order.amount,
+            currency: order.currency,
+            description: `Training cum internship · ${BACKGROUND_LABELS[background]}`,
+            prefill: { name: name.trim(), email, contact: phone },
         })
     } catch (error) {
         next(error)
     }
 }
 
-// Runs before the upload so nothing is stored while applications are closed
+const SUCCESS_MESSAGE =
+    "Payment received. Thank you for enrolling in this training 🙌 One of our admins will add you to your batch on WhatsApp shortly. We hope you have a great time learning all about Natural Building & Sustainability 🌱"
+
+// Marks the order paid and emails a receipt the first time
+async function confirmPayment(orderId, paymentId) {
+    const paid = await internshipModel.markPaid(orderId, paymentId)
+    if (!paid) return
+    sendMail({
+        to: paid.email,
+        subject: "Your Mud Beavers internship payment is confirmed",
+        text: `Hi ${paid.name},\n\nWe've received your payment of ${rupees(paid.amount)} for the Mud Beavers training cum internship (${BACKGROUND_LABELS[paid.background]}).\nPayment ID: ${paymentId}\n\nOne of our admins will add you to your batch on WhatsApp shortly.\n\nMud Beavers Sikkim`,
+    }).catch((error) => console.error("Unable to send payment confirmation:", error.message))
+}
+
+// 4. Razorpay Checkout success: check the signature before trusting the payment
+const verifyPayment = async (req, res, next) => {
+    try {
+        const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body || {}
+        if (typeof orderId !== "string" || typeof paymentId !== "string" || !isValidPayment(orderId, paymentId, signature))
+            return res.status(400).json({ message: "We couldn't confirm this payment. If money was deducted, please contact us with your payment ID." })
+        if (!(await internshipModel.findByOrder(orderId)))
+            return res.status(404).json({ message: "Application not found. Please contact us with your payment ID." })
+        await confirmPayment(orderId, paymentId)
+        res.json({ message: SUCCESS_MESSAGE })
+    } catch (error) {
+        next(error)
+    }
+}
+
+// Refuses new codes and applications while internships are closed
 const ensureOpen = async (req, res, next) => {
     try {
         if (!(await settings.isInternshipOpen()))
@@ -75,13 +173,14 @@ const ensureOpen = async (req, res, next) => {
 }
 
 // Admin: list applications (search by name, email, phone, institution or city;
-// filter by status and background)
+// filter by status, background and payment)
 const listApplications = async (req, res, next) => {
     try {
         const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 120) : ""
         const status = internshipModel.STATUSES.includes(req.query.status) ? req.query.status : ""
         const background = internshipModel.BACKGROUNDS.includes(req.query.background) ? req.query.background : ""
-        res.json((await internshipModel.findAll({ search, status, background })).map(serialize))
+        const payment = internshipModel.PAYMENT_STATUSES.includes(req.query.payment) ? req.query.payment : ""
+        res.json((await internshipModel.findAll({ search, status, background, payment })).map(serialize))
     } catch (error) {
         next(error)
     }
@@ -116,4 +215,4 @@ const deleteApplication = async (req, res, next) => {
     }
 }
 
-module.exports = { internshipData, ensureOpen, listApplications, updateApplicationStatus, deleteApplication }
+module.exports = { sendOtp, verifyOtp, internshipData, verifyPayment, ensureOpen, listApplications, updateApplicationStatus, deleteApplication }

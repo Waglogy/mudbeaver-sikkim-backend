@@ -27,7 +27,7 @@ npm run dev               # http://localhost:4000
 | POST   | `/api/services`        | `name, email, mobile, service_type, message`                                                           |
 | POST   | `/api/appointment`     | `username, email, mobile, service_type, message`                                                       |
 | POST   | `/api/requirements`    | `username, email, address, phone, site_details, area, budget, category, services, message`             |
-| POST   | `/api/internship`      | multipart: `name, date_of_birth, email, phone, address, city, region, zip_code, institution, image`  (JPG/PNG/WebP/PDF, max 10 MB)
+| POST   | `/api/internship`      | multipart: `name, date_of_birth, email, phone, address, city, region, zip_code, background (institute / professional / enthusiast), institution (institute name, required when background is institute), image`  (JPG/PNG/WebP/PDF, max 10 MB)
 | GET    | `/api/internship-data` |                                                                                                        |
 
 ## made with ❤️ by Waglogy.

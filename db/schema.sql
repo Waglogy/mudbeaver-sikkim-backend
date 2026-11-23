@@ -117,6 +117,18 @@ BEGIN
 END $$;
 CREATE INDEX IF NOT EXISTS internships_created_at_idx ON internships (created_at DESC);
 
+-- Applicant background. Earlier applications were all from institutes, so they
+-- default to 'institute'; institution holds the institute name only for those.
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS background TEXT NOT NULL DEFAULT 'institute';
+ALTER TABLE internships ALTER COLUMN institution DROP NOT NULL;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'internships_background_check') THEN
+        ALTER TABLE internships ADD CONSTRAINT internships_background_check
+            CHECK (background IN ('institute', 'professional', 'enthusiast'));
+    END IF;
+END $$;
+
 -- Admin accounts. Created only from the server CLI (npm run admin:create); there is no register route.
 CREATE TABLE IF NOT EXISTS admin_users (
     id            SERIAL PRIMARY KEY,

@@ -13,8 +13,13 @@ const internshipData = async (req, res, next) => {
             city,
             region,
             zip_code,
-            institution,
+            background,
         } = req.body
+        // The institute name is only asked for (and kept) for institute applicants
+        const institution =
+            background === "institute" && typeof req.body.institution === "string"
+                ? req.body.institution.trim().slice(0, 254)
+                : null
         if (
             !name ||
             !date_of_birth ||
@@ -24,7 +29,8 @@ const internshipData = async (req, res, next) => {
             !city ||
             !region ||
             !zip_code ||
-            !institution ||
+            !internshipModel.BACKGROUNDS.includes(background) ||
+            (background === "institute" && !institution) ||
             !req.file
         )
             return res.status(400).json({ message: "Fill All The Fields" })
@@ -38,6 +44,7 @@ const internshipData = async (req, res, next) => {
             city,
             region,
             zip_code,
+            background,
             institution,
             screenshot: filename,
         }).catch(async (error) => {
@@ -67,12 +74,14 @@ const ensureOpen = async (req, res, next) => {
     }
 }
 
-// Admin: list applications (search by name, email, phone, institution or city)
+// Admin: list applications (search by name, email, phone, institution or city;
+// filter by status and background)
 const listApplications = async (req, res, next) => {
     try {
         const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 120) : ""
         const status = internshipModel.STATUSES.includes(req.query.status) ? req.query.status : ""
-        res.json((await internshipModel.findAll({ search, status })).map(serialize))
+        const background = internshipModel.BACKGROUNDS.includes(req.query.background) ? req.query.background : ""
+        res.json((await internshipModel.findAll({ search, status, background })).map(serialize))
     } catch (error) {
         next(error)
     }

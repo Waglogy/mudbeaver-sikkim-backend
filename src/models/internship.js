@@ -9,13 +9,14 @@ const create = async ({
     city,
     region,
     zip_code,
+    background,
     institution,
     screenshot,
 }) => {
     const { rows } = await pool.query(
         `INSERT INTO internships
-            (name, date_of_birth, email, phone, address, city, region, zip_code, institution, screenshot)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            (name, date_of_birth, email, phone, address, city, region, zip_code, background, institution, screenshot)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING *`,
         [
             name,
@@ -26,6 +27,7 @@ const create = async ({
             city,
             region,
             zip_code,
+            background,
             institution,
             screenshot,
         ],
@@ -34,9 +36,10 @@ const create = async ({
 }
 
 const STATUSES = ["new", "reviewed", "contacted"]
+const BACKGROUNDS = ["institute", "professional", "enthusiast"]
 
-// Admin list, newest first; optional text search and status filter
-const findAll = async ({ search = "", status = "" } = {}) => {
+// Admin list, newest first; optional text search, status and background filters
+const findAll = async ({ search = "", status = "", background = "" } = {}) => {
     const where = []
     const params = []
     if (search) {
@@ -51,9 +54,13 @@ const findAll = async ({ search = "", status = "" } = {}) => {
         params.push(status)
         where.push(`status = $${params.length}`)
     }
+    if (background) {
+        params.push(background)
+        where.push(`background = $${params.length}`)
+    }
     const { rows } = await pool.query(
         `SELECT id, name, date_of_birth, email, phone::text AS phone, address,
-                city, region, zip_code, institution, screenshot, status, created_at
+                city, region, zip_code, background, institution, screenshot, status, created_at
          FROM internships
          ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
          ORDER BY created_at DESC, id DESC
@@ -77,4 +84,4 @@ const remove = async (id) => {
     return rows[0]
 }
 
-module.exports = { create, findAll, updateStatus, remove, STATUSES }
+module.exports = { create, findAll, updateStatus, remove, STATUSES, BACKGROUNDS }

@@ -146,10 +146,26 @@ BEGIN
     END IF;
 END $$;
 
--- Training fee per background in rupees, set from the admin workspace
-INSERT INTO site_settings (key, value)
-VALUES ('internship_fees', '{"institute": 5000, "professional": 17000, "enthusiast": 17000}')
-ON CONFLICT (key) DO NOTHING;
+-- Applicant categories and fee options are managed from the admin workspace
+-- (site_settings 'internship_pricing'), so background is no longer a fixed list.
+-- Labels are copied onto each application so renaming or removing a category
+-- or option later doesn't change past records.
+ALTER TABLE internships DROP CONSTRAINT IF EXISTS internships_background_check;
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS background_label TEXT;
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS fee_option TEXT;
+ALTER TABLE internships ADD COLUMN IF NOT EXISTS fee_option_label TEXT;
+UPDATE internships SET background_label = CASE background
+        WHEN 'institute' THEN 'Student'
+        WHEN 'professional' THEN 'Working professional'
+        WHEN 'enthusiast' THEN 'Natural building / sustainability enthusiast'
+        ELSE background END
+WHERE background_label IS NULL;
+-- Earlier online fees: institutes paid for training only; professionals and
+-- enthusiasts paid for training with food & lodging
+UPDATE internships SET
+    fee_option = CASE background WHEN 'institute' THEN 'training' ELSE 'stay' END,
+    fee_option_label = CASE background WHEN 'institute' THEN 'Training only' ELSE 'Training with food & lodging' END
+WHERE fee_option IS NULL AND payment_status IN ('pending', 'paid');
 
 -- One-time codes that verify an applicant's email before they can apply.
 -- Only hashes are stored; token_hash is issued once the code is entered.

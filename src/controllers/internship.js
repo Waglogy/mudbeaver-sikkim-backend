@@ -7,18 +7,21 @@ const { keyId: razorpayKeyId, createOrder, isValidPayment } = require("../utils/
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/
 const normalizeEmail = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "")
-const BACKGROUND_LABELS = { institute: "Institute", professional: "Working professional", enthusiast: "Natural building / sustainability enthusiast" }
 const rupees = (amount) => `₹${Number(amount).toLocaleString("en-IN")}`
 
-// Per-IP limit on code requests, on top of the per-email limit in the database
+// Per-IP limit on codes sent, on top of the per-email limit in the database.
+// Only codes actually emailed count, so refused or failed requests don't lock anyone out.
+const IP_SEND_LIMIT = 20
 const ipSends = new Map()
 function ipLimited(ip) {
     const now = Date.now()
     for (const [key, value] of ipSends) if (value.expires <= now) ipSends.delete(key)
-    const entry = ipSends.get(ip) || { count: 0, expires: now + 60 * 60 * 1000 }
+    return (ipSends.get(ip)?.count || 0) >= IP_SEND_LIMIT
+}
+function recordIpSend(ip) {
+    const entry = ipSends.get(ip) || { count: 0, expires: Date.now() + 60 * 60 * 1000 }
     entry.count++
     if (ipSends.size < 10000 || ipSends.has(ip)) ipSends.set(ip, entry)
-    return entry.count > 20
 }
 
 // 1. Email a one-time code to the applicant
@@ -46,6 +49,7 @@ const sendOtp = async (req, res, next) => {
             console.error("Unable to send verification email:", error.message)
             throw Object.assign(new Error("We couldn't send the code. Check the email address and try again."), { status: 502 })
         })
+        recordIpSend(req.ip)
         res.json({ message: `We've sent a 6-digit code to ${email}.` })
     } catch (error) {
         next(error)
@@ -81,27 +85,31 @@ const internshipData = async (req, res, next) => {
             background,
         } = req.body || {}
         const email = normalizeEmail(req.body?.email)
-        // The institute name is only asked for (and kept) for institute applicants
+        const pricing = await settings.getInternshipPricing()
+        const category = pricing.categories.find((item) => item.id === background)
+        const option = pricing.options.find((item) => item.id === req.body.fee_option)
+        // The institute name is only asked for (and kept) for categories that need it
         const institution =
-            background === "institute" && typeof req.body.institution === "string"
+            category?.ask_institution && typeof req.body.institution === "string"
                 ? req.body.institution.trim().slice(0, 254)
                 : null
         const text = [name, date_of_birth, phone, address, city, region, zip_code]
         if (
             text.some((value) => typeof value !== "string" || !value.trim() || value.length > 254) ||
             !EMAIL.test(email) ||
-            !internshipModel.BACKGROUNDS.includes(background) ||
-            (background === "institute" && !institution)
+            !category ||
+            !option ||
+            (category.ask_institution && !institution)
         )
             return res.status(400).json({ message: "Fill All The Fields" })
         if (!(await emailOtp.isVerified(email, req.body.email_token)))
             return res.status(401).json({ message: "Please verify your email again before paying." })
 
-        const amount = (await settings.getInternshipFees())[background]
+        const amount = category.prices[option.id]
         const order = await createOrder({
             amount,
             receipt: `internship_${Date.now()}`,
-            notes: { name: name.trim(), email, background: BACKGROUND_LABELS[background] },
+            notes: { name: name.trim(), email, background: category.label, fee_option: option.label },
         })
         await internshipModel.createPending({
             name: name.trim(),
@@ -112,8 +120,11 @@ const internshipData = async (req, res, next) => {
             city: city.trim(),
             region: region.trim(),
             zip_code,
-            background,
+            background: category.id,
+            background_label: category.label,
             institution,
+            fee_option: option.id,
+            fee_option_label: option.label,
             amount,
             razorpay_order_id: order.id,
         })
@@ -122,7 +133,7 @@ const internshipData = async (req, res, next) => {
             order_id: order.id,
             amount: order.amount,
             currency: order.currency,
-            description: `Training cum internship · ${BACKGROUND_LABELS[background]}`,
+            description: `Training cum internship · ${category.label} · ${option.label}`,
             prefill: { name: name.trim(), email, contact: phone },
         })
     } catch (error) {
@@ -140,7 +151,7 @@ async function confirmPayment(orderId, paymentId) {
     sendMail({
         to: paid.email,
         subject: "Your Mud Beavers internship payment is confirmed",
-        text: `Hi ${paid.name},\n\nWe've received your payment of ${rupees(paid.amount)} for the Mud Beavers training cum internship (${BACKGROUND_LABELS[paid.background]}).\nPayment ID: ${paymentId}\n\nOne of our admins will add you to your batch on WhatsApp shortly.\n\nMud Beavers Sikkim`,
+        text: `Hi ${paid.name},\n\nWe've received your payment of ${rupees(paid.amount)} for the Mud Beavers training cum internship (${paid.background_label}, ${paid.fee_option_label}).\nPayment ID: ${paymentId}\n\nOne of our admins will add you to your batch on WhatsApp shortly.\n\nMud Beavers Sikkim`,
     }).catch((error) => console.error("Unable to send payment confirmation:", error.message))
 }
 
@@ -179,7 +190,7 @@ const listApplications = async (req, res, next) => {
     try {
         const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 120) : ""
         const status = internshipModel.STATUSES.includes(req.query.status) ? req.query.status : ""
-        const background = internshipModel.BACKGROUNDS.includes(req.query.background) ? req.query.background : ""
+        const background = /^[a-z0-9][a-z0-9-]{0,39}$/.test(req.query.background || "") ? req.query.background : ""
         const payment = internshipModel.PAYMENT_STATUSES.includes(req.query.payment) ? req.query.payment : ""
         res.json((await internshipModel.findAll({ search, status, background, payment })).map(serialize))
     } catch (error) {

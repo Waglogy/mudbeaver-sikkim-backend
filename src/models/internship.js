@@ -88,6 +88,43 @@ const findAll = async ({ search = "", status = "", background = "", payment = ""
     return rows
 }
 
+// Admin payments report: online (Razorpay) payments, newest first.
+// from/to are YYYY-MM-DD dates (inclusive, Indian time) on the payment date,
+// or on the application date for pending payments.
+const findPayments = async ({ search = "", payment = "", from = "", to = "" } = {}) => {
+    const where = ["payment_status IN ('paid', 'pending')"]
+    const params = []
+    const day = "(COALESCE(paid_at, created_at) AT TIME ZONE 'Asia/Kolkata')::date"
+    if (search) {
+        params.push(`%${search.replace(/[\\%_]/g, "\\$&")}%`)
+        const p = `$${params.length}`
+        where.push(`(name ILIKE ${p} OR email ILIKE ${p} OR phone::text ILIKE ${p} OR institution ILIKE ${p}
+                     OR razorpay_payment_id ILIKE ${p} OR razorpay_order_id ILIKE ${p})`)
+    }
+    if (payment) {
+        params.push(payment)
+        where.push(`payment_status = $${params.length}`)
+    }
+    if (from) {
+        params.push(from)
+        where.push(`${day} >= $${params.length}::date`)
+    }
+    if (to) {
+        params.push(to)
+        where.push(`${day} <= $${params.length}::date`)
+    }
+    const { rows } = await pool.query(
+        `SELECT id, name, email, phone::text AS phone, city, region, background, institution,
+                amount, payment_status, razorpay_order_id, razorpay_payment_id, paid_at, created_at
+         FROM internships
+         WHERE ${where.join(" AND ")}
+         ORDER BY COALESCE(paid_at, created_at) DESC, id DESC
+         LIMIT 5000`,
+        params,
+    )
+    return rows
+}
+
 const updateStatus = async (id, status) => {
     const { rows } = await pool.query(
         "UPDATE internships SET status = $2 WHERE id = $1 RETURNING id, status",
@@ -102,4 +139,4 @@ const remove = async (id) => {
     return rows[0]
 }
 
-module.exports = { createPending, markPaid, findByOrder, findAll, updateStatus, remove, STATUSES, BACKGROUNDS, PAYMENT_STATUSES }
+module.exports = { createPending, markPaid, findByOrder, findAll, findPayments, updateStatus, remove, STATUSES, BACKGROUNDS, PAYMENT_STATUSES }

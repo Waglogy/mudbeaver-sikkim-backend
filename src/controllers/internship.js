@@ -187,6 +187,18 @@ const listApplications = async (req, res, next) => {
     }
 }
 
+// Admin: Razorpay payments report (filter by status, date range and search)
+const listPayments = async (req, res, next) => {
+    try {
+        const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 120) : ""
+        const payment = ["paid", "pending"].includes(req.query.payment) ? req.query.payment : ""
+        const date = (value) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "")
+        res.json(await internshipModel.findPayments({ search, payment, from: date(req.query.from), to: date(req.query.to) }))
+    } catch (error) {
+        next(error)
+    }
+}
+
 // Admin: mark an application as new, reviewed or contacted
 const updateApplicationStatus = async (req, res, next) => {
     try {
@@ -216,4 +228,4 @@ const deleteApplication = async (req, res, next) => {
     }
 }
 
-module.exports = { sendOtp, verifyOtp, internshipData, verifyPayment, ensureOpen, listApplications, updateApplicationStatus, deleteApplication }
+module.exports = { sendOtp, verifyOtp, internshipData, verifyPayment, ensureOpen, listApplications, listPayments, updateApplicationStatus, deleteApplication }

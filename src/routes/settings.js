@@ -58,6 +58,14 @@ router.get(
     internshipController.listApplications,
 )
 
+// Admin: online payments report
+router.get(
+    "/admin/payments",
+    sameOrigin,
+    requireAdmin,
+    internshipController.listPayments,
+)
+
 // Admin: payment screenshots / PDFs (never public)
 router.use(
     "/admin/internship-files",

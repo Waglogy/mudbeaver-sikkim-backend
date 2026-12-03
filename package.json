@@ -15,7 +15,8 @@
         "db:seed-blogs": "node db/seed-blogs.js",
         "test:blogs": "node --test test/blogs.test.js",
         "admin:create": "node db/create-admin.js",
-        "admin:delete": "node db/delete-admin.js"
+        "admin:delete": "node db/delete-admin.js",
+        "payments:reconcile": "node db/reconcile-payments.js"
     },
     "dependencies": {
         "cors": "^2.8.5",

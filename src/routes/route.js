@@ -32,6 +32,8 @@ router.post("/internship/otp", internshipController.ensureOpen, internshipContro
 router.post("/internship/otp/verify", internshipController.verifyOtp)
 router.post("/internship", internshipController.ensureOpen, internshipController.internshipData)
 router.post("/internship/payment/verify", internshipController.verifyPayment)
+// Razorpay Dashboard → Webhooks: payment.captured, order.paid (raw body, see app.js)
+router.post("/internship/payment/webhook", internshipController.paymentWebhook)
 
 
 // 4. Requirements

@@ -29,12 +29,21 @@ const createPending = async (data) => {
 
 // Marks the application for this Razorpay order as paid. Returns the row the
 // first time (so a confirmation email is sent once), otherwise undefined.
-const markPaid = async (orderId, paymentId) => {
+// A retry replaces the pending row's order ID, so a payment that completes on an
+// earlier order falls back to the applicant's pending row of the same email and amount.
+const markPaid = async (orderId, paymentId, { email = null, amount = null } = {}) => {
     const { rows } = await pool.query(
-        `UPDATE internships SET payment_status = 'paid', razorpay_payment_id = $2, paid_at = NOW()
-         WHERE razorpay_order_id = $1 AND payment_status = 'pending'
+        `UPDATE internships SET payment_status = 'paid', razorpay_order_id = $1, razorpay_payment_id = $2, paid_at = NOW()
+         WHERE id = (
+             SELECT id FROM internships
+             WHERE payment_status = 'pending'
+               AND (razorpay_order_id = $1 OR (email = $3 AND amount = $4))
+             ORDER BY (razorpay_order_id = $1) DESC, created_at DESC
+             LIMIT 1
+         )
+         AND NOT EXISTS (SELECT 1 FROM internships WHERE razorpay_order_id = $1 AND payment_status = 'paid')
          RETURNING id, name, email, amount, background_label, fee_option_label`,
-        [orderId, paymentId],
+        [orderId, paymentId, email, amount],
     )
     return rows[0]
 }

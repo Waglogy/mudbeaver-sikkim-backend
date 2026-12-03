@@ -3,7 +3,7 @@ const emailOtp = require("../models/emailOtp")
 const { removeFile, serialize } = require("../utils/internshipFiles")
 const settings = require("../models/settings")
 const { sendMail } = require("../utils/mailer")
-const { keyId: razorpayKeyId, createOrder, isValidPayment } = require("../utils/razorpay")
+const { keyId: razorpayKeyId, createOrder, fetchOrder, fetchPayments, isValidPayment, isValidWebhook } = require("../utils/razorpay")
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/
 const normalizeEmail = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "")
@@ -144,9 +144,10 @@ const internshipData = async (req, res, next) => {
 const SUCCESS_MESSAGE =
     "Payment received. Thank you for enrolling in this training 🙌 One of our admins will add you to your batch on WhatsApp shortly. We hope you have a great time learning all about Natural Building & Sustainability 🌱"
 
-// Marks the order paid and emails a receipt the first time
-async function confirmPayment(orderId, paymentId) {
-    const paid = await internshipModel.markPaid(orderId, paymentId)
+// Marks the order paid and emails a receipt the first time. fallback ({ email, amount })
+// finds the application when a retry has since replaced its order ID.
+async function confirmPayment(orderId, paymentId, fallback) {
+    const paid = await internshipModel.markPaid(orderId, paymentId, fallback)
     if (!paid) return
     sendMail({
         to: paid.email,
@@ -161,13 +162,69 @@ const verifyPayment = async (req, res, next) => {
         const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body || {}
         if (typeof orderId !== "string" || typeof paymentId !== "string" || !isValidPayment(orderId, paymentId, signature))
             return res.status(400).json({ message: "We couldn't confirm this payment. If money was deducted, please contact us with your payment ID." })
-        if (!(await internshipModel.findByOrder(orderId)))
-            return res.status(404).json({ message: "Application not found. Please contact us with your payment ID." })
+        if (!(await internshipModel.findByOrder(orderId))) {
+            // A retry replaced this order ID on the application; find it by the order's email and amount
+            const order = await fetchOrder(orderId).catch(() => null)
+            if (order?.notes?.email)
+                await confirmPayment(orderId, paymentId, { email: normalizeEmail(order.notes.email), amount: order.amount / 100 })
+            if (!(await internshipModel.findByOrder(orderId)))
+                return res.status(404).json({ message: "Application not found. Please contact us with your payment ID." })
+            return res.json({ message: SUCCESS_MESSAGE })
+        }
         await confirmPayment(orderId, paymentId)
         res.json({ message: SUCCESS_MESSAGE })
     } catch (error) {
         next(error)
     }
+}
+
+// Razorpay webhook (payment.captured / order.paid). Confirms payments whose
+// Checkout never reported back, e.g. the applicant closed the page or the UPI
+// app didn't return to the browser. Needs RAZORPAY_WEBHOOK_SECRET and a raw body.
+const paymentWebhook = async (req, res, next) => {
+    try {
+        if (!Buffer.isBuffer(req.body) || !isValidWebhook(req.body, req.get("x-razorpay-signature")))
+            return res.status(400).json({ message: "Invalid signature." })
+        const event = JSON.parse(req.body.toString("utf8"))
+        const payment = event.payload?.payment?.entity
+        if (["payment.captured", "order.paid"].includes(event.event) && payment?.status === "captured" && payment.order_id) {
+            const notes = event.payload.order?.entity?.notes || payment.notes || {}
+            await confirmPayment(payment.order_id, payment.id, {
+                email: normalizeEmail(notes.email || payment.email),
+                amount: payment.amount / 100,
+            })
+        }
+        res.json({ ok: true })
+    } catch (error) {
+        next(error)
+    }
+}
+
+// Confirms Razorpay payments captured in the last `days` days that never reached
+// the server (missed Checkout callback and webhook). Runs on a timer from index.js.
+// Returns how many applications were marked paid.
+async function reconcilePayments(days = 2) {
+    const to = Math.floor(Date.now() / 1000)
+    const from = to - days * 24 * 60 * 60
+    let fixed = 0
+    for (let skip = 0; ; skip += 100) {
+        const { items = [] } = await fetchPayments({ from, to, skip })
+        for (const payment of items) {
+            if (payment.status !== "captured" || !payment.order_id) continue
+            const before = await internshipModel.findByOrder(payment.order_id)
+            if (before?.payment_status === "paid") continue
+            await confirmPayment(payment.order_id, payment.id, {
+                email: normalizeEmail(payment.notes?.email || payment.email),
+                amount: payment.amount / 100,
+            })
+            if ((await internshipModel.findByOrder(payment.order_id))?.payment_status === "paid") {
+                fixed++
+                console.log(`Razorpay reconcile: marked paid ${payment.id} (order ${payment.order_id})`)
+            }
+        }
+        if (items.length < 100) break
+    }
+    return fixed
 }
 
 // Refuses new codes and applications while internships are closed
@@ -239,4 +296,4 @@ const deleteApplication = async (req, res, next) => {
     }
 }
 
-module.exports = { sendOtp, verifyOtp, internshipData, verifyPayment, ensureOpen, listApplications, listPayments, updateApplicationStatus, deleteApplication }
+module.exports = { sendOtp, verifyOtp, internshipData, verifyPayment, paymentWebhook, reconcilePayments, ensureOpen, listApplications, listPayments, updateApplicationStatus, deleteApplication }

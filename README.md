@@ -12,26 +12,62 @@ npm run admin:create -- admin   # prompts for a password (12+ characters)
 npm run dev               # http://localhost:4000
 ```
 
-`npm run db:migrate` re-applies `db/schema.sql` (safe to run any time, e.g. against a hosted database).
+`npm run db:migrate` re-applies `db/schema.sql` (safe to run any time, e.g. against a hosted database). The server also applies it on every start and exits if the database can't be reached.
 `npm run db:down` stops the database container (data is kept in the `pgdata` volume).
 
 > Port 5000 is avoided on purpose: macOS uses it for the AirPlay Receiver.
 
 ## API
 
-| Method | Path                   | Body                                                                                                   |
-| ------ | ---------------------- | ------------------------------------------------------------------------------------------------------ |
-| GET    | `/api/health`          |                                                                                                        |
-| GET    | `/api/blogs`           |                                                                                                        |
-| POST   | `/api/contact`         | `name, email, subject, message`                                                                        |
-| POST   | `/api/services`        | `name, email, mobile, service_type, message`                                                           |
-| POST   | `/api/appointment`     | `username, email, mobile, service_type, message`                                                       |
-| POST   | `/api/requirements`    | `username, email, address, phone, site_details, area, budget, category, services, message`             |
-| POST   | `/api/internship/otp`  | JSON: `email`. Emails a 6-digit code (valid 10 min; 1 per minute, 5 per hour per email) |
+JSON and URL-encoded bodies are limited to 100 KB (4 KB on `/api/admin`); files are sent as multipart uploads, whose limits are listed below.
+
+### Public
+
+| Method | Path | Body / notes |
+| ------ | ---- | ------------ |
+| GET    | `/api/health` | |
+| GET    | `/api/blogs` | Published articles |
+| GET    | `/api/blogs/:id` | One article |
+| GET    | `/api/teams` | Team profiles |
+| GET    | `/api/team-images/<file>`, `/api/blog-images/<file>` | Stored photos |
+| GET    | `/api/settings/internship` | Whether applications are open, and the current categories, fee options and prices |
+| POST   | `/api/contact` | `name, email, subject, message` |
+| POST   | `/api/services` | `name, email, mobile, service_type, message` |
+| POST   | `/api/appointment` | `username, email, mobile, service_type, message` |
+| POST   | `/api/requirements` | `username, email, address, phone, site_details, area, budget, category, services, message`. Optional multipart files: `drawings`, `site_photos`, `references` (see [Project enquiries and client briefs](#project-enquiries-and-client-briefs)) |
+| POST   | `/api/internship/otp` | JSON: `email`. Emails a 6-digit code (valid 10 min; 1 per minute, 5 per hour per email) |
 | POST   | `/api/internship/otp/verify` | JSON: `email, code`. Returns `token` (valid 2 h) |
-| POST   | `/api/internship`      | JSON: `name, date_of_birth, email, email_token, phone, address, city, region, zip_code, background (institute / professional / enthusiast), institution (required for institute)`. Saves the application as payment pending and returns a Razorpay order |
+| POST   | `/api/internship` | JSON: `name, date_of_birth, email, email_token, phone, address, city, region, zip_code, background` (a category ID from the admin pricing), `fee_option` (a fee option ID from the admin pricing), `institution` (required when the category asks for it). Saves the application as payment pending and returns a Razorpay order |
 | POST   | `/api/internship/payment/verify` | JSON: Razorpay Checkout's `razorpay_order_id, razorpay_payment_id, razorpay_signature`. Marks the application paid |
-| GET    | `/api/internship-data` |                                                                                                        |
+| POST   | `/api/internship/payment/webhook` | Called by Razorpay, not the site. Raw body, signed with `RAZORPAY_WEBHOOK_SECRET` |
+| GET    | `/api/client-briefs/:token` | Who a brief link is for and whether it can still be filled in |
+| POST   | `/api/client-briefs/:token` | The client's brief answers, with optional files as for `/api/requirements`. Accepted once unless an admin reopens it |
+
+### Admin
+
+Every `/api/admin` route except login and logout needs a signed-in session. Writes also need an allowed `Origin` and the header `X-Admin-Request: 1` (see [Team admin](#team-admin)).
+
+| Method | Path | Purpose |
+| ------ | ---- | ------- |
+| POST   | `/api/admin/login`, `/api/admin/logout` | JSON `username, password` to sign in |
+| GET    | `/api/admin/session` | The signed-in username |
+| GET, POST | `/api/admin/teams` | List team members, add one (multipart, `image`) |
+| PUT, DELETE | `/api/admin/teams/:id` | Edit or delete a member |
+| PUT    | `/api/admin/teams/order` | JSON `ids` in display order |
+| GET, POST | `/api/admin/blogs` | List articles, add one (multipart, up to 5 photos) |
+| PUT, DELETE | `/api/admin/blogs/:id` | Edit or delete an article |
+| PUT    | `/api/admin/settings/internship` | JSON `open` (true or false) |
+| PUT    | `/api/admin/settings/internship-pricing` | Applicant categories, fee options and prices |
+| GET    | `/api/admin/internships` | Applications; query `search, status, background, payment` |
+| PATCH, DELETE | `/api/admin/internships/:id` | JSON `status` (`new`, `reviewed`, `contacted`), or delete |
+| GET    | `/api/admin/payments` | Razorpay payments; query `search, payment` (`paid` or `pending`), `from, to` (YYYY-MM-DD) |
+| GET    | `/api/admin/submissions` | Counts per form |
+| GET    | `/api/admin/submissions/:form` | `contacts`, `services`, `appointments` or `requirements` |
+| DELETE | `/api/admin/submissions/:form/:id` | Delete a submission and its files |
+| GET, POST | `/api/admin/client-briefs` | List briefs, create one (JSON `name`, optional `email, phone, note`) |
+| POST   | `/api/admin/client-briefs/:id/reopen` | Let the client send the brief again |
+| DELETE | `/api/admin/client-briefs/:id` | Delete a brief and its files |
+| GET    | `/api/admin/internship-files/<file>`, `/api/admin/requirement-files/<file>` | Private uploaded files |
 
 ## made with ❤️ by Waglogy.
 
@@ -61,10 +97,16 @@ Run `npm run db:migrate` and `npm run db:seed-blogs` in the backend directory to
 
 ## Internship applications and payments
 
-Applicants verify their email with a one-time code (sent with Nodemailer over SMTP), fill in the form and pay with Razorpay. The fee depends on their background (institute, working professional, enthusiast) and is set by admins on the Internship page of the admin workspace. The application is saved as *payment pending* when Razorpay Checkout opens and marked *paid* once Razorpay Checkout returns and the payment signature is verified. A Razorpay webhook (`POST /api/internship/payment/webhook`, events `payment.captured` and `order.paid`, secret in `RAZORPAY_WEBHOOK_SECRET`) also marks it paid, so payments still land if the applicant closes the page or the UPI app doesn't return to the browser. As a safety net the server also checks Razorpay for captured payments still marked pending (last 30 days on startup, then the last 2 days every 10 minutes), marks them paid and emails the receipt. For a longer one-off look-back, run `npm run payments:reconcile -- <days>`. Applicants get an email receipt.
+Applicants verify their email with a one-time code (sent with Nodemailer over SMTP), fill in the form and pay with Razorpay. On the Internship page of the admin workspace, admins open or close applications and manage the applicant categories (for example student or working professional), the fee options (for example training only, or training with food & lodging) and the price of each pair. Each application keeps the category and option labels it was made with, so later renames don't change past records. The application is saved as *payment pending* when Razorpay Checkout opens and marked *paid* once Razorpay Checkout returns and the payment signature is verified. A Razorpay webhook (`POST /api/internship/payment/webhook`, events `payment.captured` and `order.paid`, secret in `RAZORPAY_WEBHOOK_SECRET`) also marks it paid, so payments still land if the applicant closes the page or the UPI app doesn't return to the browser. As a safety net the server also checks Razorpay for captured payments still marked pending (last 30 days on startup, then the last 2 days every 10 minutes), marks them paid and emails the receipt. For a longer one-off look-back, run `npm run payments:reconcile -- <days>`. Applicants get an email receipt.
 
 Set `SMTP_*`, `MAIL_FROM` and `RAZORPAY_*` in `.env` (see `.env.example`).
 
 ## Internship payment files
 
-Applications made before online payment have a payment screenshot. Payment screenshots (JPG, PNG, WebP) and PDF receipts, up to 10 MB, are stored on disk in `backend/uploads/internships` (set an absolute `INTERNSHIP_UPLOAD_DIR` for a persistent volume; back it up with PostgreSQL). Images are validated and re-encoded to WebP with metadata stripped; PDFs are checked for a PDF header and stored as-is. Files are named with random UUIDs and served only to signed-in admins at `/api/admin/internship-files/`. Applications submitted earlier keep their existing Cloudinary URLs.
+Applications made before online payment have a payment screenshot or PDF receipt instead of a Razorpay payment. New applications don't upload files. These older files are stored on disk in `backend/uploads/internships` (set an absolute `INTERNSHIP_UPLOAD_DIR` for a persistent volume; back it up with PostgreSQL), named with random UUIDs, and served only to signed-in admins at `/api/admin/internship-files/`. Deleting an application removes its file. The oldest applications keep their existing Cloudinary URLs.
+
+## Project enquiries and client briefs
+
+The project enquiry form (`POST /api/requirements`) can include up to 5 drawings (JPG, PNG, WebP, PDF or DWG), 5 site photos and 5 reference images (JPG, PNG or WebP), up to 10 MB each. Images are validated and re-encoded to WebP; PDFs and DWG drawings are checked by their file header and stored as-is. Files are stored in `backend/uploads/requirements` (set an absolute `REQUIREMENT_UPLOAD_DIR` for a persistent volume; back it up with PostgreSQL) and served only to signed-in admins at `/api/admin/requirement-files/`. Admins read and delete enquiries and the other form submissions on the **Enquiries** page.
+
+For a client who has signed on, create a brief on the **Client briefs** page and share its private link (`/brief/<token>`). The client fills it in once and can attach the same kinds of files; reopening the brief lets them send it again, replacing the earlier files. The link is the only credential, so share it only with that client.

@@ -14,6 +14,7 @@
         "test:teams": "node --test test/teams.test.js",
         "db:seed-blogs": "node db/seed-blogs.js",
         "test:blogs": "node --test test/blogs.test.js",
+        "test:followup": "node --test test/followup.test.js",
         "admin:create": "node db/create-admin.js",
         "admin:delete": "node db/delete-admin.js",
         "payments:reconcile": "node db/reconcile-payments.js"

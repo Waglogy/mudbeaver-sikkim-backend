@@ -29,7 +29,7 @@ JSON and URL-encoded bodies are limited to 100 KB (4 KB on `/api/admin`); files 
 | GET    | `/api/blogs` | Published articles |
 | GET    | `/api/blogs/:id` | One article |
 | GET    | `/api/teams` | Team profiles |
-| GET    | `/api/team-images/<file>`, `/api/blog-images/<file>` | Stored photos |
+| GET    | `/api/team-images/<file>`, `/api/blog-images/<file>`, `/api/followup-images/<file>` | Stored photos |
 | GET    | `/api/settings/internship` | Whether applications are open, and the current categories, fee options and prices |
 | POST   | `/api/contact` | `name, email, subject, message` |
 | POST   | `/api/services` | `name, email, mobile, service_type, message` |
@@ -42,6 +42,8 @@ JSON and URL-encoded bodies are limited to 100 KB (4 KB on `/api/admin`); files 
 | POST   | `/api/internship/payment/webhook` | Called by Razorpay, not the site. Raw body, signed with `RAZORPAY_WEBHOOK_SECRET` |
 | GET    | `/api/client-briefs/:token` | Who a brief link is for and whether it can still be filled in |
 | POST   | `/api/client-briefs/:token` | The client's brief answers, with optional files as for `/api/requirements`. Accepted once unless an admin reopens it |
+| GET    | `/api/followups/:token` | The client's brief and the follow-up questions, while the brief is in and the follow-up is unanswered (see [Design follow-up](#design-follow-up)) |
+| POST   | `/api/followups/:token` | JSON `sections: [{ id, options }]` (option IDs; an empty list asks for advice), optional `note`. Accepted once unless an admin reopens it |
 
 ### Admin
 
@@ -67,6 +69,15 @@ Every `/api/admin` route except login and logout needs a signed-in session. Writ
 | GET, POST | `/api/admin/client-briefs` | List briefs, create one (JSON `name`, optional `email, phone, note`) |
 | POST   | `/api/admin/client-briefs/:id/reopen` | Let the client send the brief again |
 | DELETE | `/api/admin/client-briefs/:id` | Delete a brief and its files |
+| POST   | `/api/admin/client-briefs/:id/followup/email` | Email the follow-up link to the address in the client's brief |
+| POST   | `/api/admin/client-briefs/:id/followup/reopen` | Let the client send the follow-up again |
+| GET    | `/api/admin/followup` | The follow-up questions: sections and their options |
+| POST   | `/api/admin/followup/sections` | Add a section (multipart `title`, `info`, optional `image`) |
+| PUT, DELETE | `/api/admin/followup/sections/:id` | Edit a section (`remove_image=true` drops its picture), or delete it with its options |
+| PUT    | `/api/admin/followup/sections/order` | JSON `ids` in display order |
+| POST   | `/api/admin/followup/sections/:id/options` | Add an option to a section (multipart, as for sections) |
+| PUT    | `/api/admin/followup/sections/:id/options/order` | JSON `ids` in display order |
+| PUT, DELETE | `/api/admin/followup/options/:id` | Edit or delete an option |
 | GET    | `/api/admin/internship-files/<file>`, `/api/admin/requirement-files/<file>` | Private uploaded files |
 
 ## made with ❤️ by Waglogy.
@@ -110,3 +121,11 @@ Applications made before online payment have a payment screenshot or PDF receipt
 The project enquiry form (`POST /api/requirements`) can include up to 5 drawings (JPG, PNG, WebP, PDF or DWG), 5 site photos and 5 reference images (JPG, PNG or WebP), up to 10 MB each. Images are validated and re-encoded to WebP; PDFs and DWG drawings are checked by their file header and stored as-is. Files are stored in `backend/uploads/requirements` (set an absolute `REQUIREMENT_UPLOAD_DIR` for a persistent volume; back it up with PostgreSQL) and served only to signed-in admins at `/api/admin/requirement-files/`. Admins read and delete enquiries and the other form submissions on the **Enquiries** page.
 
 For a client who has signed on, create a brief on the **Client briefs** page and share its private link (`/brief/<token>`). The client fills it in once and can attach the same kinds of files; reopening the brief lets them send it again, replacing the earlier files. The link is the only credential, so share it only with that client.
+
+## Design follow-up
+
+Once a client has sent their brief, the brief on the **Client briefs** page gets a second private link, `/follow-up/<token>`. The admin decides when to send it: **Copy link** to share it any way, or **Email link** to email it to the address the client gave in the brief (needs the `SMTP_*` settings). The page first shows the client what they sent in their brief, so they can check it; **Proceed** then asks which kinds of work they need, the techniques they prefer for each (several are allowed, or "Not sure yet" to ask for advice) and an optional note. The answers appear on the brief. They're accepted once; **Allow follow-up resubmission** lets the client send them again with the same link. Deleting the brief ends both links.
+
+Admins edit the questions on the **Design follow-up** page: sections (kinds of work, such as Roof system) and the options in each (techniques), each with a title, a short summary and an optional picture. They can be added, edited, reordered and deleted, up to 30 sections and 30 options per section. The six starting sections are added once, the first time the server starts with this feature, and aren't re-added if deleted. Answers keep the titles they were sent with, so later edits and deletions don't change answers already received. If the questions change while a client is filling them in, the client is asked to check their choices again.
+
+Pictures accept the same files as team photos and are converted to WebP (maximum 1200 × 1200) in `backend/uploads/followup`, served at `/api/followup-images/`. Set an absolute `FOLLOWUP_UPLOAD_DIR` for a persistent volume; back it up with PostgreSQL. Run `npm run test:followup` for isolated database and file-storage checks; it never sends email.

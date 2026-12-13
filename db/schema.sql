@@ -211,3 +211,60 @@ CREATE TABLE IF NOT EXISTS client_briefs (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS client_briefs_created_at_idx ON client_briefs (created_at DESC);
+
+-- Design follow-up form, managed on the admin "Design follow-up" tab: the work
+-- sections a client picks from (e.g. Wall work) and, inside each, the options
+-- they can choose (e.g. Rammed earth). A section without options is a plain
+-- "I need this" card. Pictures live in FOLLOWUP_UPLOAD_DIR, never in the database.
+CREATE TABLE IF NOT EXISTS followup_sections (
+    id             SERIAL PRIMARY KEY,
+    title          VARCHAR(120)  NOT NULL,
+    info           VARCHAR(1500) NOT NULL DEFAULT '',
+    image_filename TEXT,
+    sort_order     INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 99999),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS followup_options (
+    id             SERIAL PRIMARY KEY,
+    section_id     INTEGER NOT NULL REFERENCES followup_sections (id) ON DELETE CASCADE,
+    title          VARCHAR(120)  NOT NULL,
+    info           VARCHAR(1500) NOT NULL DEFAULT '',
+    image_filename TEXT,
+    sort_order     INTEGER NOT NULL DEFAULT 0 CHECK (sort_order BETWEEN 0 AND 99999),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS followup_options_section_idx ON followup_options (section_id, sort_order, id);
+
+-- The starting sections, added once. The marker stops them coming back if an
+-- admin deletes them later.
+WITH first_run AS (
+    INSERT INTO site_settings (key, value) VALUES ('followup_seeded', 'true')
+    ON CONFLICT (key) DO NOTHING
+    RETURNING key
+)
+INSERT INTO followup_sections (title, sort_order)
+SELECT seed.title, seed.n
+FROM first_run,
+     unnest(ARRAY['Excavation & foundation', 'Wall work / technique', 'Roof system',
+                  'Plaster & finishing', 'Electricals & plumbing', 'Tiles'])
+         WITH ORDINALITY AS seed(title, n);
+
+-- Each brief's follow-up. It has its own private link (/follow-up/<followup_token>)
+-- that an admin emails or copies once the brief is in. followup holds the
+-- client's choices with their titles copied in, so editing or deleting a
+-- section or option later never changes what a client chose.
+ALTER TABLE client_briefs ADD COLUMN IF NOT EXISTS followup_token TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text, '-', '');
+CREATE UNIQUE INDEX IF NOT EXISTS client_briefs_followup_token_idx ON client_briefs (followup_token);
+ALTER TABLE client_briefs ADD COLUMN IF NOT EXISTS followup_status TEXT NOT NULL DEFAULT 'pending';
+ALTER TABLE client_briefs ADD COLUMN IF NOT EXISTS followup JSONB;
+ALTER TABLE client_briefs ADD COLUMN IF NOT EXISTS followup_submitted_at TIMESTAMPTZ;
+ALTER TABLE client_briefs ADD COLUMN IF NOT EXISTS followup_emailed_at TIMESTAMPTZ;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'client_briefs_followup_status_check') THEN
+        ALTER TABLE client_briefs ADD CONSTRAINT client_briefs_followup_status_check
+            CHECK (followup_status IN ('pending', 'submitted'));
+    END IF;
+END $$;

@@ -34,6 +34,7 @@ jobs:
       - run: npm ci
       - run: npm run test:teams
       - run: npm run test:blogs
+      - run: npm run test:followup
 
   deploy:
     needs: test
